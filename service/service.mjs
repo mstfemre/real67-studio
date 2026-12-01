@@ -224,6 +224,8 @@ async function tick() {
       for (let i = 0; i < KEY_COUNT; i++) pc[i] = { r: to255(out[i * 3]), g: to255(out[i * 3 + 1]), b: to255(out[i * 3 + 2]) };
       S.glowSrc = pc;
       GLOW.c = glowColor(pc, KEYS, WIDTH_U); GLOW.z = glowZones(pc, KEYS, WIDTH_U); GLOW.cols = glowCols(pc, KEYS, WIDTH_U);
+      GLOW.t = now;
+      glowPush(false); // karenin kendisiyle: olaylar kare zamanında gider, zamanlayıcı kayması olmaz
     } // yalnızca dinleyen varken
 
     S.frames++;
@@ -511,16 +513,19 @@ function status() {
 }
 
 // ------------------------------------------------------------ renk akışı (RiasGlow)
-// Dinleyen yokken hiçbir hesap yapılmaz. tick() kare başına rengi günceller; burada en çok 30 Hz,
-// yalnızca renk/durum değişince olay gönderilir. on: efekt gerçekten oynuyor mu.
-const GLOW = { clients: new Set(), c: '#000000', z: ['#000000', '#000000', '#000000', '#000000'], cols: new Array(16).fill('#000000'), timer: null, sent: '' };
+// Dinleyen yokken hiçbir hesap yapılmaz. tick() her karede rengi günceller ve değiştiyse olayı hemen
+// gönderir; zamanlayıcı yalnızca durum değişikliği (on) ve canlı tutma içindir. on: efekt gerçekten oynuyor mu.
+// t: karenin zamanı (ms, servisin saati): RiasGlow kareler arasını bununla düzgün aradeğerler.
+const GLOW = { clients: new Set(), c: '#000000', z: ['#000000', '#000000', '#000000', '#000000'], cols: new Array(16).fill('#000000'), t: 0, timer: null, sent: '' };
 const glowOn = () => !!S.cfg && !!S.kb && !P.paused; // durdu / Hive duraklatması / klavye yok / yalnız ortam ışığı → false
 const glowNow = () => { const src = S.glowSrc || S.lastSent; if (src) { GLOW.c = glowColor(src, KEYS, WIDTH_U); GLOW.z = glowZones(src, KEYS, WIDTH_U); GLOW.cols = glowCols(src, KEYS, WIDTH_U); } }; // tick'in son karesinden anlık hesap
-const glowJson = () => JSON.stringify({ c: GLOW.c, z: GLOW.z, cols: GLOW.cols, on: glowOn() });
+const glowBody = () => JSON.stringify({ c: GLOW.c, z: GLOW.z, cols: GLOW.cols, on: glowOn() });
+const glowJson = (b = glowBody()) => b.slice(0, -1) + `,"t":${Math.round(GLOW.t || performance.now())}}`;
 function glowPush(force) {
-  const d = glowJson();
-  if (!force && d === GLOW.sent) return;
-  GLOW.sent = d;
+  const b = glowBody();
+  if (!force && b === GLOW.sent) return; // t'siz karşılaştırma: aynı renk yeniden gönderilmez
+  GLOW.sent = b;
+  const d = glowJson(b);
   for (const r of GLOW.clients) r.write(`data: ${d}\n\n`);
 }
 function glowAdd(req, res) {
@@ -531,7 +536,7 @@ function glowAdd(req, res) {
   GLOW.clients.add(res);
   if (!GLOW.timer) {
     let n = 0;
-    GLOW.timer = setInterval(() => { glowPush(false); if (++n % 60 === 0) for (const r of GLOW.clients) r.write(': ping\n\n'); }, 33);
+    GLOW.timer = setInterval(() => { glowPush(false); if (++n % 8 === 0) for (const r of GLOW.clients) r.write(': ping\n\n'); }, 250);
   }
   res.on('close', () => {
     GLOW.clients.delete(res);
