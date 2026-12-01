@@ -1,0 +1,34 @@
+// Laptop klavye ışığı (RiasGlow) için tek temsilci renk: Real67'nin o anki karesinden hesaplanır.
+// Saf işlev: donanıma ya da servise bağlı değil, tek başına sınanabilir.
+
+const DARK = 12;         // bundan sönük tuşlar sayılmaz (en büyük kanal)
+const BAND = 0.1;        // orta bant: merkezin her iki yanında WIDTH_U'nun %10'u (toplam %20)
+const SAT_RATIO = 0.5;   // ortalamanın doygunluğu tuş ortalamasının bunun altına düşerse bant kullanılır
+
+const hex2 = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+const sat = (r, g, b) => { const mx = Math.max(r, g, b); return mx ? (mx - Math.min(r, g, b)) / mx : 0; };
+
+// colors: tuş sırasına göre {r,g,b} (0-255); keys: layout.js KEYS (i, cx); widthU: WIDTH_U
+export function glowColor(colors, keys, widthU) {
+  let sr = 0, sg = 0, sb = 0, sw = 0, satSum = 0, peak = 0;
+  let br = 0, bg = 0, bb = 0, bw = 0; // orta bant toplamı
+  const half = widthU * BAND, mid = widthU / 2;
+  for (const k of keys) {
+    const c = colors[k.i];
+    if (!c) continue;
+    const m = Math.max(c.r, c.g, c.b);
+    if (m < DARK) continue;
+    sr += c.r * m; sg += c.g * m; sb += c.b * m; sw += m;
+    satSum += sat(c.r, c.g, c.b) * m;
+    if (m > peak) peak = m;
+    if (Math.abs(k.cx - mid) <= half) { br += c.r * m; bg += c.g * m; bb += c.b * m; bw += m; }
+  }
+  if (!sw) return '#000000';
+  let r = sr / sw, g = sg / sw, b = sb / sw;
+  // Renk kurtarma: gökkuşağı gibi karelerde tonlar birbirini götürüp gri çıkar; o zaman orta bandın rengi
+  if (bw && sat(r, g, b) < SAT_RATIO * (satSum / sw)) { r = br / bw; g = bg / bw; b = bb / bw; }
+  const mx = Math.max(r, g, b);
+  if (mx <= 0) return '#000000';
+  const f = peak / mx; // en büyük kanal = en parlak lit tuş: canlı renk, karanlık/aydınlık kare saygısı
+  return '#' + hex2(r * f) + hex2(g * f) + hex2(b * f);
+}

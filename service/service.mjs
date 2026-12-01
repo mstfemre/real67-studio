@@ -6,6 +6,7 @@
 //
 //  - Web arayüzünü http://localhost:8667 adresinde sunar (WebHID izni bu adrese bağlı).
 //  - /api/play, /api/stop, /api/status, /api/quit: arayüz efekti buradan başlatır/durdurur.
+//  - /api/glow, /api/glow/stream: klavyenin o anki efekt rengi (RiasGlow laptop ışığı için).
 //  - Son oynatılan efekt service/state.json'da saklanır; servis yeniden başlayınca sürer.
 //  - Yalnızca ışık komutları gönderir (js/protocol.js içindeki izin listesi burada da geçerli).
 
@@ -18,6 +19,7 @@ import { createRequire } from 'node:module';
 import { EFFECTS, defaultsFor, hexToRgb, brightnessOf } from '../web-app/js/effects.js';
 import { Real67, VID, PID, USAGE_PAGE, KEY_COUNT, MOOD_COLORS, MOOD_SPEED, decodeParams, keyBrightCap, moodBrightCap } from '../web-app/js/protocol.js';
 import { KEYS, WIDTH_U } from '../web-app/js/layout.js';
+import { glowColor } from './glow.mjs';
 import { pollPresses, resetPresses, keysAvailable, keysError, hotkeyReader } from './keys.mjs';
 
 const HID = createRequire(import.meta.url)('node-hid');
@@ -216,6 +218,7 @@ async function tick() {
     if (full) S.resyncAt = now + 2000;
     if (changed.length) await S.kb.writeSlot(LIVE_SLOT, colors, full ? null : changed);
     S.lastSent = colors;
+    if (GLOW.clients.size) GLOW.c = glowColor(colors, KEYS, WIDTH_U); // yalnızca dinleyen varken
 
     S.frames++;
     if (now - S.fpsT > 1000) { S.fps = Math.round((S.frames * 1000) / (now - S.fpsT)); S.frames = 0; S.fpsT = now; }
@@ -501,6 +504,35 @@ function status() {
   };
 }
 
+// ------------------------------------------------------------ renk akışı (RiasGlow)
+// Dinleyen yokken hiçbir hesap yapılmaz. tick() kare başına rengi günceller; burada en çok 30 Hz,
+// yalnızca renk/durum değişince olay gönderilir. on: efekt gerçekten oynuyor mu.
+const GLOW = { clients: new Set(), c: '#000000', timer: null, sent: '' };
+const glowOn = () => !!S.cfg && !!S.kb && !P.paused; // durdu / Hive duraklatması / klavye yok / yalnız ortam ışığı → false
+const glowNow = () => { if (S.lastSent) GLOW.c = glowColor(S.lastSent, KEYS, WIDTH_U); }; // tick'in son karesinden anlık hesap
+const glowJson = () => JSON.stringify({ c: GLOW.c, on: glowOn() });
+function glowPush(force) {
+  const d = glowJson();
+  if (!force && d === GLOW.sent) return;
+  GLOW.sent = d;
+  for (const r of GLOW.clients) r.write(`data: ${d}\n\n`);
+}
+function glowAdd(req, res) {
+  req.socket.setTimeout(0); // uzun ömürlü bağlantı: soket zaman aşımı kesmesin
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+  glowNow();
+  res.write(`data: ${glowJson()}\n\n`); // bağlanır bağlanmaz ilk olay
+  GLOW.clients.add(res);
+  if (!GLOW.timer) {
+    let n = 0;
+    GLOW.timer = setInterval(() => { glowPush(false); if (++n % 60 === 0) for (const r of GLOW.clients) r.write(': ping\n\n'); }, 33);
+  }
+  res.on('close', () => {
+    GLOW.clients.delete(res);
+    if (!GLOW.clients.size) { clearInterval(GLOW.timer); GLOW.timer = null; GLOW.sent = ''; }
+  });
+}
+
 // ------------------------------------------------------------ HTTP: arayüz dosyaları + API
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
 const HOSTS = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`]);
@@ -530,6 +562,8 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname.startsWith('/api/')) {
     try {
       if (req.method === 'GET' && url.pathname === '/api/status') return json(res, 200, status());
+      if (req.method === 'GET' && url.pathname === '/api/glow') { if (!GLOW.clients.size) glowNow(); return json(res, 200, JSON.parse(glowJson())); }
+      if (req.method === 'GET' && url.pathname === '/api/glow/stream') return glowAdd(req, res);
       if (req.method !== 'POST') return json(res, 405, { error: 'Yöntem desteklenmiyor' });
       if (req.headers.origin && !ORIGINS.has(req.headers.origin)) return json(res, 403, { error: 'Geçersiz kaynak' });
       if (!(req.headers['content-type'] || '').startsWith('application/json')) return json(res, 415, { error: 'JSON bekleniyor' });
