@@ -19,7 +19,7 @@ import { createRequire } from 'node:module';
 import { EFFECTS, defaultsFor, hexToRgb, brightnessOf } from '../web-app/js/effects.js';
 import { Real67, VID, PID, USAGE_PAGE, KEY_COUNT, MOOD_COLORS, MOOD_SPEED, decodeParams, keyBrightCap, moodBrightCap } from '../web-app/js/protocol.js';
 import { KEYS, WIDTH_U } from '../web-app/js/layout.js';
-import { glowColor, glowZones } from './glow.mjs';
+import { glowColor, glowZones, glowCols } from './glow.mjs';
 import { pollPresses, resetPresses, keysAvailable, keysError, hotkeyReader } from './keys.mjs';
 
 const HID = createRequire(import.meta.url)('node-hid');
@@ -223,7 +223,7 @@ async function tick() {
       const pc = new Array(KEY_COUNT);
       for (let i = 0; i < KEY_COUNT; i++) pc[i] = { r: to255(out[i * 3]), g: to255(out[i * 3 + 1]), b: to255(out[i * 3 + 2]) };
       S.glowSrc = pc;
-      GLOW.c = glowColor(pc, KEYS, WIDTH_U); GLOW.z = glowZones(pc, KEYS, WIDTH_U);
+      GLOW.c = glowColor(pc, KEYS, WIDTH_U); GLOW.z = glowZones(pc, KEYS, WIDTH_U); GLOW.cols = glowCols(pc, KEYS, WIDTH_U);
     } // yalnızca dinleyen varken
 
     S.frames++;
@@ -513,10 +513,10 @@ function status() {
 // ------------------------------------------------------------ renk akışı (RiasGlow)
 // Dinleyen yokken hiçbir hesap yapılmaz. tick() kare başına rengi günceller; burada en çok 30 Hz,
 // yalnızca renk/durum değişince olay gönderilir. on: efekt gerçekten oynuyor mu.
-const GLOW = { clients: new Set(), c: '#000000', z: ['#000000', '#000000', '#000000', '#000000'], timer: null, sent: '' };
+const GLOW = { clients: new Set(), c: '#000000', z: ['#000000', '#000000', '#000000', '#000000'], cols: new Array(16).fill('#000000'), timer: null, sent: '' };
 const glowOn = () => !!S.cfg && !!S.kb && !P.paused; // durdu / Hive duraklatması / klavye yok / yalnız ortam ışığı → false
-const glowNow = () => { const src = S.glowSrc || S.lastSent; if (src) { GLOW.c = glowColor(src, KEYS, WIDTH_U); GLOW.z = glowZones(src, KEYS, WIDTH_U); } }; // tick'in son karesinden anlık hesap
-const glowJson = () => JSON.stringify({ c: GLOW.c, z: GLOW.z, on: glowOn() });
+const glowNow = () => { const src = S.glowSrc || S.lastSent; if (src) { GLOW.c = glowColor(src, KEYS, WIDTH_U); GLOW.z = glowZones(src, KEYS, WIDTH_U); GLOW.cols = glowCols(src, KEYS, WIDTH_U); } }; // tick'in son karesinden anlık hesap
+const glowJson = () => JSON.stringify({ c: GLOW.c, z: GLOW.z, cols: GLOW.cols, on: glowOn() });
 function glowPush(force) {
   const d = glowJson();
   if (!force && d === GLOW.sent) return;
