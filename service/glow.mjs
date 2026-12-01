@@ -32,3 +32,26 @@ export function glowColor(colors, keys, widthU) {
   const f = peak / mx; // en büyük kanal = en parlak lit tuş: canlı renk, karanlık/aydınlık kare saygısı
   return '#' + hex2(r * f) + hex2(g * f) + hex2(b * f);
 }
+
+// Laptop klavyesinin 4 bölgesi için (soldan sağa) 4 renk: Real67'nin her çeyreğindeki tuşların
+// parlaklıkla ağırlıklı ortalaması, o çeyreğin en parlak tuşuna ölçeklenir. Böylece Real67'deki
+// renk bandı laptopta da soldan sağa akar.
+export function glowZones(colors, keys, widthU) {
+  const acc = [0, 1, 2, 3].map(() => ({ r: 0, g: 0, b: 0, w: 0, peak: 0 }));
+  for (const k of keys) {
+    const c = colors[k.i];
+    if (!c) continue;
+    const m = Math.max(c.r, c.g, c.b);
+    if (m < DARK) continue;
+    const a = acc[Math.max(0, Math.min(3, Math.floor((k.cx / widthU) * 4)))];
+    a.r += c.r * m; a.g += c.g * m; a.b += c.b * m; a.w += m;
+    if (m > a.peak) a.peak = m;
+  }
+  return acc.map((a) => {
+    if (!a.w) return '#000000';
+    const r = a.r / a.w, g = a.g / a.w, b = a.b / a.w, mx = Math.max(r, g, b);
+    if (mx <= 0) return '#000000';
+    const f = a.peak / mx;
+    return '#' + hex2(r * f) + hex2(g * f) + hex2(b * f);
+  });
+}
