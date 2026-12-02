@@ -77,3 +77,25 @@ export function glowCols(colors, keys, widthU, n = 16) {
     return '#' + hex2(r * f) + hex2(g * f) + hex2(b * f);
   });
 }
+
+// Orta satır (ASDF) boyunca 16 noktada renk: her nokta o satırdaki komşu iki tuşun arasından doğrusal
+// aradeğerlenir, üst ve alt satır çeyrek ağırlıkla katılır. Sütun ortalamasının tersine eğik bantları
+// karıştırıp çamurlaştırmaz ve parlaklığı ölçeklemez: Real67'de görünen renk ve parlaklık neyse odur.
+export function glowRow(colors, keys, widthU, n = 16) {
+  const rows = [1, 2, 3].map((r) => keys.filter((k) => k.row === r).sort((a, b) => a.cx - b.cx));
+  const at = (row, x) => {
+    let j = 0;
+    while (j < row.length - 1 && row[j + 1].cx < x) j++;
+    const a = row[j], b = row[Math.min(j + 1, row.length - 1)];
+    const ca = colors[a.i] || { r: 0, g: 0, b: 0 }, cb = colors[b.i] || { r: 0, g: 0, b: 0 };
+    const f = b.cx > a.cx ? Math.max(0, Math.min(1, (x - a.cx) / (b.cx - a.cx))) : 0;
+    return { r: ca.r + (cb.r - ca.r) * f, g: ca.g + (cb.g - ca.g) * f, b: ca.b + (cb.b - ca.b) * f };
+  };
+  const out = [];
+  for (let j = 0; j < n; j++) {
+    const x = ((j + 0.5) / n) * widthU;
+    const [u, m, d] = rows.map((row) => at(row, x));
+    out.push('#' + hex2(u.r * 0.25 + m.r * 0.5 + d.r * 0.25) + hex2(u.g * 0.25 + m.g * 0.5 + d.g * 0.25) + hex2(u.b * 0.25 + m.b * 0.5 + d.b * 0.25));
+  }
+  return out;
+}
