@@ -1,6 +1,6 @@
 import {
   Real67, KEY_COUNT, DYNAMIC_SLOT, KEY_MODES, MOOD_MODES, MOOD_COLORS,
-  keySpeedRange, MOOD_SPEED, keyBrightCap, moodBrightCap, decodeParams,
+  keySpeedRange, MOOD_SPEED, keyBrightCap, moodBrightCap, decodeParams, GAMMA,
 } from './protocol.js';
 import { KEYS, KEY_BY_CODE, WIDTH_U, HEIGHT_U } from './layout.js';
 import { EFFECTS, defaultsFor, hsv, pal, PALETTE_OPTS, hexToRgb, paletteCss, brightnessOf } from './effects.js';
@@ -173,7 +173,7 @@ const engine = new Engine();
 engine.master = (store.master ?? 100) / 100;
 engine.gamma = store.gamma ?? true;
 engine.setEffect(app.fx, paramsFor(app.fx));
-engine.start(store.fps ?? 30);
+engine.start(store.fps ?? 60);
 
 let viewT = 0;
 engine.onFrame((final, raw) => {
@@ -436,7 +436,7 @@ function renderParams(fx) {
 $('#master').value = store.master ?? 100;
 $('#masterOut').textContent = $('#master').value + '%';
 $('#master').addEventListener('input', (e) => { store.master = +e.target.value; engine.master = store.master / 100; $('#masterOut').textContent = store.master + '%'; saveStore(); svcPush(); });
-$('#fps').value = String(store.fps ?? 30);
+$('#fps').value = String(store.fps ?? 60);
 $('#fps').addEventListener('change', (e) => { store.fps = +e.target.value; engine.setFps(store.fps); saveStore(); svcPush(); });
 $('#gamma').checked = engine.gamma;
 $('#gamma').addEventListener('change', (e) => { store.gamma = engine.gamma = e.target.checked; saveStore(); svcPush(); });
@@ -851,7 +851,7 @@ async function writeOnboard({ mode: m, rgb = null, slot = DYNAMIC_SLOT, random =
     await kb.setKeyMode(0);
   } else {
     if (rgb) {
-      const g = gamma ? 2.2 : 1;
+      const g = gamma ? GAMMA : 1;
       const old = app.paint.slots[slot];
       const cols = rgb.map((c, i) => ({ r: to255(Math.pow(c[0], g)), g: to255(Math.pow(c[1], g)), b: to255(Math.pow(c[2], g)), x: old?.[i]?.x ?? 0x33 }));
       await kb.writeSlot(slot, cols);

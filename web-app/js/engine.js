@@ -1,6 +1,7 @@
 // Efekt motoru: zamanlama Web Worker'da (arka plan sekmesinde kısılmasın diye),
 // render ana iş parçacığında, çıktı bir "sink" fonksiyonuna gider.
 import { KEYS } from './layout.js';
+import { GAMMA } from './protocol.js';
 
 const N = KEYS.length;
 const WORKER_SRC = `let id=null;onmessage=(e)=>{clearInterval(id);if(e.data>0)id=setInterval(()=>postMessage(performance.now()),1000/e.data)}`;
@@ -56,7 +57,7 @@ export class Engine {
     const presses = this.presses; this.presses = [];
     this.fx.frame({ t: (now - this.t0) / 1000, dt, p: this.params, out: this.out, s: this.state, presses, audio: this.audio, screen: this.screen });
     // genel parlaklık × efektin kendi parlaklık ayarı
-    const g = this.gamma ? 2.2 : 1, m = this.master * (typeof this.params.brightness === 'number' ? this.params.brightness / 100 : 1);
+    const g = this.gamma ? GAMMA : 1, m = this.master * (typeof this.params.brightness === 'number' ? this.params.brightness / 100 : 1);
     for (let i = 0; i < N * 3; i++) {
       const v = Math.min(1, Math.max(0, this.out[i]));
       this.final[i] = Math.pow(v, g) * m;

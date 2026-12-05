@@ -56,7 +56,8 @@ export const MOOD_SPEED = { min: 0x04, max: 0x0c };
 export const REACTIVE_SPEED = { min: 0x06, max: 0x1c };
 export const keySpeedRange = (mode) => (mode === 5 || mode === 6 ? REACTIVE_SPEED : KEY_SPEED);
 export const BRIGHT_MAX = 63;
-export const keyBrightCap = () => 60;
+export const GAMMA = 1.6; // gama düzeltmesi: 2,2 orta tonları fazla söndürüyordu (%50 → 0,22); 1,6 ile %50 → 0,33
+export const keyBrightCap = () => BRIGHT_MAX; // cihaz 63'ü kabul ediyor (Linux'ta doğrulandı); tuş başına x baytı da buna eşitleniyor
 export const moodBrightCap = (mode) => (mode === 1 ? 53 : 63);
 
 export function crc16(bytes) {

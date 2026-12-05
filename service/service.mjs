@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 // Efekt, protokol ve dizilim kodu web arayüzüyle ortak: tek kaynak web-app/js
 import { EFFECTS, defaultsFor, hexToRgb, brightnessOf } from '../web-app/js/effects.js';
-import { Real67, VID, PID, USAGE_PAGE, KEY_COUNT, MOOD_COLORS, MOOD_SPEED, decodeParams, keyBrightCap, moodBrightCap } from '../web-app/js/protocol.js';
+import { Real67, VID, PID, USAGE_PAGE, KEY_COUNT, MOOD_COLORS, MOOD_SPEED, decodeParams, keyBrightCap, moodBrightCap, GAMMA } from '../web-app/js/protocol.js';
 import { KEYS, WIDTH_U } from '../web-app/js/layout.js';
 import { glowColor, glowZones, glowCols, glowRow } from './glow.mjs';
 import { pollPresses, resetPresses, keysAvailable, keysError, hotkeyReader } from './keys.mjs';
@@ -30,7 +30,7 @@ const WEB_DIR = path.resolve(SERVICE_DIR, '..', 'web-app');
 const STATE_FILE = path.join(SERVICE_DIR, 'state.json');
 const PORT = Number(process.argv[2]) || 8667;
 const LIVE_SLOT = 6; // Özel 7: canlı efektlerin slotu (web arayüzüyle aynı)
-const FPS_CHOICES = [20, 30, 45, 60];
+const FPS_CHOICES = [20, 30, 45, 60, 90, 120]; // tam kare yazımı ~2,3 ms: 120 kare/sn klavyeye rahat yetişir
 
 const log = (...a) => console.log(new Date().toTimeString().slice(0, 8), ...a);
 
@@ -105,7 +105,7 @@ function sanitize(cfg) {
     fxId: fx.id, params,
     master: typeof cfg.master === 'number' && cfg.master >= 0 && cfg.master <= 1 ? cfg.master : 1,
     gamma: cfg.gamma !== false,
-    fps: FPS_CHOICES.includes(cfg.fps) ? cfg.fps : 30,
+    fps: FPS_CHOICES.includes(cfg.fps) ? cfg.fps : 60,
   };
 }
 
@@ -178,8 +178,8 @@ function startTicker() {
   const loop = async () => {
     await tick();
     if (h.stop) return;
-    const wait = S.cfg ? S.last + 1000 / S.cfg.fps - performance.now() - 1 : 50;
-    h.t = setTimeout(loop, Math.max(1, Math.min(50, wait)));
+    const wait = S.cfg ? (S.due || 0) - performance.now() : 50;
+    h.t = setTimeout(loop, Math.max(1, Math.min(50, Math.floor(wait))));
   };
   h.t = setTimeout(loop, 1);
   return h;
@@ -191,7 +191,13 @@ function stopTicker() {
 }
 async function tick() {
   if (!S.cfg || S.busy || !S.kb) return;
-  if (performance.now() - S.last < 1000 / S.cfg.fps - FRAME_SLACK_MS) return;
+  const iv = 1000 / S.cfg.fps, tnow = performance.now();
+  if (PRECISE_TIMER) {
+    // Sabit kare takvimi (S.due): erken uyanış kareyi öne çekmez, ortalama hız tam fps olur
+    if (tnow < (S.due || 0) - 0.5) return;
+    S.due = (S.due || 0) + iv;
+    if (S.due < tnow) S.due = tnow + iv; // geride kaldıysa yetişmeye çalışma, takvimi yenile
+  } else if (tnow - S.last < iv - FRAME_SLACK_MS) return;
   S.busy = true;
   try {
     if (!S.prepared) await prepare();
@@ -201,7 +207,7 @@ async function tick() {
     const presses = S.fx.needsKeys ? pollPresses() : []; // yalnızca basışa tepki veren efektlerde
     S.fx.frame({ t: (now - S.t0) / 1000, dt, p: S.cfg.params, out, s: S.fxState, presses, audio: null, screen: null });
 
-    const g = S.cfg.gamma ? 2.2 : 1, m = S.cfg.master * brightnessOf(S.cfg.params); // genel × efektin parlaklığı
+    const g = S.cfg.gamma ? GAMMA : 1, m = S.cfg.master * brightnessOf(S.cfg.params); // genel × efektin parlaklığı
     const full = !S.lastSent || now > S.resyncAt; // arada bir tam kare: kaçan paket olursa toparlar
     const colors = new Array(KEY_COUNT), changed = [];
     for (let i = 0; i < KEY_COUNT; i++) {
@@ -219,7 +225,7 @@ async function tick() {
     if (changed.length) await S.kb.writeSlot(LIVE_SLOT, colors, full ? null : changed);
     S.lastSent = colors;
     // RiasGlow kendi gamasını uyguladığı için akışa gama ve parlaklık öncesi (efektin ürettiği) renkler gider
-    if (GLOW.clients.size) {
+    if (GLOW.clients.size && now - (GLOW.t || 0) >= 15) { // en çok ~60/sn: yüksek kare hızında RiasGlow'a yük bindirmesin
       const pc = new Array(KEY_COUNT);
       for (let i = 0; i < KEY_COUNT; i++) pc[i] = { r: to255(out[i * 3]), g: to255(out[i * 3 + 1]), b: to255(out[i * 3 + 2]) };
       S.glowSrc = pc;
@@ -632,6 +638,9 @@ async function shutdown(keepPlaying) {
   try { await stop(); } catch { /* elden gelen yapıldı */ }
   persisted.playing = resume; persist();
   server.close();
+  // node-hid açık cihazla process.exit()'te kilitleniyor (systemd 90 sn bekleyip öldürüyordu): önce kapat
+  while (M.busy) await new Promise((r) => setTimeout(r, 5));
+  if (S.kb) { const kb = S.kb; S.kb = null; try { await kb.close(); } catch { /* zaten kapalı */ } }
   setTimeout(() => process.exit(0), 100);
 }
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(sig, () => shutdown(true));
