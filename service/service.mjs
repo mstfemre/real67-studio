@@ -110,7 +110,7 @@ function sanitize(cfg) {
 }
 
 async function connect() {
-  if (S.kb || S.connecting) return;
+  if (S.kb || S.connecting || closing) return; // kapanırken (ör. ortam ışığı zamanlayıcısı) yeniden bağlanma
   S.connecting = true;
   try {
     const info = findKeyboard();
@@ -121,6 +121,7 @@ async function connect() {
     dev.addEventListener('inputreport', watchForHive);
     await kb.open();
     await kb.info();
+    if (closing) { await kb.close(); return; } // bağlanırken kapanış başladı: açık cihaz çıkışı kilitler
     S.kb = kb; S.prepared = false; S.lastSent = null; S.error = null;
     M.prepared = false;
     log('Klavye bağlandı');
