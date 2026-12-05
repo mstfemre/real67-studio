@@ -1,6 +1,6 @@
 # Real67 Studio
 
-An unofficial lighting controller for the MelGeek **Real67** keyboard, for **Windows** and **Linux (Omarchy / Hyprland)**. It runs as a web app in your browser. The keyboard's built-in RGB modes are few and limited, so this project adds **39 live effects**, **30 colour palettes**, key-reactive lighting, favourites, hotkeys and ambient (mood) light control.
+An unofficial lighting controller for the MelGeek **Real67** keyboard, for **Windows** and **Linux (Omarchy / Hyprland)**. It runs as a web app in your browser. The keyboard's built-in RGB modes are few and limited, so this project adds **40 live effects**, **37 colour palettes** plus your own, key-reactive lighting, favourites, hotkeys and ambient (mood) light control.
 
 A small background service plays the effects. You can close the browser and the lights keep flowing; after a reboot they pick up where they left off.
 
@@ -42,19 +42,20 @@ The Real67's official tool, [MelGeek Hive](https://hive.melgeek.com), offers onl
 
 1. **Reverse-engineered the protocol.** MelGeek does not publish the keyboard's USB protocol. Capturing and studying the packets Hive sends revealed the lighting commands: writing key colours, setting the lighting mode and brightness, and changing the ambient light.
 2. **Found the firmware's limits.** The keyboard cannot store a custom animation, and its built-in "Wave" and "Gradient" modes ignore the colours you write and play their own rainbow. The only way to get a custom effect is to stream the colours from the computer.
-3. **Wrote a background service.** A small Node.js service computes the effect and writes all 67 key colours to the keyboard about 60 times per second. It opens no window and can start automatically when you log in.
+3. **Wrote a background service.** A small Node.js service computes the effect and writes all 67 key colours to the keyboard up to 120 times per second (30, 60, 90 or 120, your choice). It opens no window and can start automatically when you log in.
 4. **Wrote a web interface.** The same service serves a single-screen interface at `http://localhost:8667`. Click an effect and it plays on the keyboard. Because the interface talks to the service, it also works in browsers without WebHID (Firefox, Zen).
-5. **Protected the keyboard's settings.** The driver code refuses to send any non-lighting command group. Rapid trigger, actuation point and key-mapping blocks were read before and after lighting operations and stayed byte-for-byte identical. A separate test (`service/klavye-testi.mjs`) measured no effect on 8000 Hz polling or key latency while lights are streaming.
+5. **Protected the keyboard's settings.** The driver code refuses to send any non-lighting command group. Rapid trigger, actuation point and key-mapping blocks were read before and after lighting operations and stayed byte-for-byte identical. A separate test (`service/klavye-testi.mjs`) measured no effect on 8000 Hz polling or key latency while lights are streaming (repeated on Linux at 60 and 120 frames per second).
 
 ## Features
 
-- **39 live effects**, each with its own speed, brightness and style settings
+- **40 live effects**, each with its own speed, brightness and style settings, including a plain **solid colour**
 - **Key-reactive effects** (Ripples, Key trail, Typing flow, Fireworks, Laser, Heat map, Constellation, Lightning) that react to whatever you type, in any program; the keyboard stays dark until you press a key
-- **30 colour palettes**, selectable in every effect that uses one
+- **37 colour palettes**, selectable in every effect that uses one, plus a **Custom** palette built from three colours you pick; colours blend in OKLab, so transitions stay bright instead of turning muddy
 - **Favourites:** save an effect with its exact settings and replay it in one click
 - **Hotkeys:** switch effects and change brightness without opening the interface
 - **Ambient light:** colour, mode, speed and brightness, plus automatic colour that follows the playing effect
 - **Runs without a browser:** effects keep playing in the background
+- **Colour stream:** `GET /api/glow/stream` (Server-Sent Events) sends the current colours, so other lights (e.g. a laptop keyboard) can follow the effect
 - **Autostart:** the last effect resumes when you log in (Windows or Linux)
 - **Plays nicely with Hive:** the service pauses itself when Hive connects to the keyboard
 - The interface takes on the colours of the selected effect
@@ -68,7 +69,7 @@ The Real67's official tool, [MelGeek Hive](https://hive.melgeek.com), offers onl
   <img src="docs/screenshots/reactive-fireworks.png" width="49%" alt="Fireworks effect: sparks spreading from two pressed keys">
 </p>
 
-**Effects, favourites and palettes.** Every effect card shows a live preview. Favourites sit above the list; the settings panel holds the sliders and all 30 palettes.
+**Effects, favourites and palettes.** Every effect card shows a live preview. Favourites sit above the list; the settings panel holds the sliders and the palettes.
 
 ![Effect list with live previews, favourites and the palette picker](docs/screenshots/effects.png)
 
@@ -87,6 +88,7 @@ The Real67's official tool, [MelGeek Hive](https://hive.melgeek.com), offers onl
 
 | Effect (name in UI) | What it does |
 |---|---|
+| Solid colour (*Sabit renk*) | Every key in one colour you pick |
 | Rainbow wave (*Gökkuşağı dalgası*) | A colour band flowing across the keyboard |
 | Spectrum cycle (*Spektrum döngüsü*) | All keys change colour together |
 | Northern lights (*Kuzey ışıkları*) | Slowly rippling curtains of colour |
@@ -129,7 +131,7 @@ The Real67's official tool, [MelGeek Hive](https://hive.melgeek.com), offers onl
 
 **Bold** effects react to key presses.
 
-**Palettes:** Prism, Borealis, Abyss, Afterglow, Venom, Magma, Cyberpunk, Bloodmoon, Synthwave, Eclipse, Solar Flare, Mojito, Miami Vice, Ultraviolet, Hyperspace, Noir, Glacier, Midas, Sakura, Fire & Ice, Emerald, Nebula, Lagoon, Toxic, Copper, Vaporwave, Mainframe, Candy Pop, Royale, Tropicana.
+**Palettes:** Prism, Borealis, Abyss, Afterglow, Venom, Magma, Cyberpunk, Bloodmoon, Synthwave, Eclipse, Solar Flare, Mojito, Miami Vice, Ultraviolet, Hyperspace, Noir, Glacier, Midas, Sakura, Fire & Ice, Emerald, Nebula, Lagoon, Toxic, Copper, Vaporwave, Mainframe, Candy Pop, Royale, Tropicana, Neon, Deep Space, Sunrise, Peacock, Arctic, Pastel, Rose Gold, and **Custom** (three colours of your own).
 
 ## Installation
 
