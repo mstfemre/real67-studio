@@ -33,6 +33,7 @@ const LIVE_SLOT = 6; // Özel 7: canlı efektlerin slotu (web arayüzüyle aynı
 const FPS_CHOICES = [20, 30, 45, 60, 90, 120]; // tam kare yazımı ~2,3 ms: 120 kare/sn klavyeye rahat yetişir
 
 const log = (...a) => console.log(new Date().toTimeString().slice(0, 8), ...a);
+let closing = false; // kapanış başladı (shutdown); connect() bunu en başta da okur
 
 // ------------------------------------------------------------ kalıcı durum
 // playing: oynatılan efektin ayarları (yoksa null)
@@ -631,7 +632,6 @@ server.listen(PORT, '127.0.0.1', () => {
 // ------------------------------------------------------------ kapanış
 // keepPlaying: pencere kapatıldı ya da oturum kapanıyor → klavyeyi eski ışığına döndür,
 // ama efekti hatırla (servis yeniden başlayınca sürsün). /api/quit ise efekti de bırakır.
-let closing = false;
 async function shutdown(keepPlaying) {
   if (closing) return;
   closing = true;
