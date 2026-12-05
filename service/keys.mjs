@@ -85,9 +85,14 @@ function openEvdev() {
   for (const node of real67EventNodes()) {
     if (EV.streams.has(node)) continue;
     try { fs.accessSync(node, fs.constants.R_OK); } catch { EV.error = `${node} okunamıyor (udev kuralı kurulu mu?)`; continue; }
-    const st = fs.createReadStream(node, { highWaterMark: 24 * 64 });
+    // createReadStream kullanılmaz: okuma iş parçacığı havuzunda bloklanıyor ve Node çıkarken o
+    // iş parçacığını beklediği için servis kapanmıyordu (systemd 90 sn sonra öldürüyordu).
+    // Düğüm bloklamadan açılır ve 4 ms'de bir boşaltılır (EAGAIN = yeni olay yok).
+    let fd;
+    try { fd = fs.openSync(node, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK); } catch { EV.error = `${node} açılamadı`; continue; }
     let rest = Buffer.alloc(0);
-    st.on('data', (chunk) => {
+    const chunkBuf = Buffer.alloc(24 * 64);
+    const onChunk = (chunk) => {
       const buf = rest.length ? Buffer.concat([rest, chunk]) : chunk;
       let o = 0;
       for (; o + 24 <= buf.length; o += 24) { // struct input_event (64 bit): zaman 16 + tür 2 + kod 2 + değer 4
@@ -97,10 +102,20 @@ function openEvdev() {
         if (value === 1 && !EV.held[code]) { const k = EV.codeToKey.get(code); if (k) EV.pending.add(k.i); }
         if (value !== 2) EV.held[code] = value ? 1 : 0; // 2 = otomatik tekrar
       }
-      rest = buf.subarray(o);
-    });
-    const gone = () => { EV.streams.delete(node); EV.held.fill(0); };
-    st.on('error', gone); st.on('close', gone);
+      rest = Buffer.from(buf.subarray(o));
+    };
+    const st = { timer: null, close() { clearInterval(this.timer); try { fs.closeSync(fd); } catch { /* zaten kapalı */ } } };
+    const gone = () => { st.close(); EV.streams.delete(node); EV.held.fill(0); };
+    st.timer = setInterval(() => {
+      for (;;) {
+        let n;
+        try { n = fs.readSync(fd, chunkBuf, 0, chunkBuf.length, null); } catch (e) { if (e.code !== 'EAGAIN') gone(); return; }
+        if (n <= 0) return;
+        onChunk(chunkBuf.subarray(0, n));
+        if (n < chunkBuf.length) return;
+      }
+    }, 4);
+    st.timer.unref();
     EV.streams.set(node, st);
     EV.error = null;
   }

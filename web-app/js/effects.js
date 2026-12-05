@@ -17,17 +17,41 @@ export function hexToRgb(hex) {
   const n = parseInt(hex.replace('#', ''), 16);
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 }
+// Palet geçişleri OKLab'de: düz RGB karışımı iki canlı rengin arasında koyu / çamurlu bir ton
+// üretiyordu (kırmızı → mavi arası koyu mor gibi). OKLab'de ara renkler parlak ve doygun kalır.
+const toLin = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+const toSrgb = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
+function rgbToLab([r, g, b]) {
+  r = toLin(r); g = toLin(g); b = toLin(b);
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+}
+function labToRgb([L, A, B]) {
+  const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3;
+  const m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3;
+  const s = (L - 0.0894841775 * A - 1.291485548 * B) ** 3;
+  return [
+    clamp(toSrgb(clamp(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s))),
+    clamp(toSrgb(clamp(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s))),
+    clamp(toSrgb(clamp(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s))),
+  ];
+}
+const LAB = new WeakMap(); // palet durakları → OKLab karşılıkları (bir kez hesaplanır)
+const labStops = (stops) => { let l = LAB.get(stops); if (!l) LAB.set(stops, (l = stops.map(rgbToLab))); return l; };
+const labMix = (a, b, f) => labToRgb([mix(a[0], b[0], f), mix(a[1], b[1], f), mix(a[2], b[2], f)]);
 function samplePalette(stops, t) {
-  t = fract(t) * stops.length;
+  const L = labStops(stops);
+  t = fract(t) * L.length;
   const i = Math.floor(t), f = t - i;
-  const a = stops[i % stops.length], b = stops[(i + 1) % stops.length];
-  return [mix(a[0], b[0], f), mix(a[1], b[1], f), mix(a[2], b[2], f)];
+  return labMix(L[i % L.length], L[(i + 1) % L.length], f);
 }
 function rampPalette(stops, t) { // döngüsüz
-  t = clamp(t) * (stops.length - 1);
-  const i = Math.min(stops.length - 2, Math.floor(t)), f = t - i;
-  const a = stops[i], b = stops[i + 1];
-  return [mix(a[0], b[0], f), mix(a[1], b[1], f), mix(a[2], b[2], f)];
+  const L = labStops(stops);
+  t = clamp(t) * (L.length - 1);
+  const i = Math.min(L.length - 2, Math.floor(t)), f = t - i;
+  return labMix(L[i], L[i + 1], f);
 }
 
 // Basit değer gürültüsü (3B)
@@ -79,7 +103,22 @@ const PALETTES = {
   seker: ['#ff4d6d', '#ffd60a', '#4cc9f0', '#7209b7'].map(hexToRgb),
   kraliyet: ['#0a0a3d', '#1f1fbf', '#ffd700', '#1f1fbf'].map(hexToRgb),
   tropik: ['#ff6b35', '#f7c548', '#00d9a3', '#00a6ed', '#00d9a3', '#f7c548'].map(hexToRgb),
+  neon: ['#ff073a', '#ffea00', '#39ff14', '#00f0ff', '#bc13fe'].map(hexToRgb),
+  derinuzay: ['#2400ff', '#7a00ff', '#ff00a8', '#7a00ff'].map(hexToRgb),
+  safak: ['#ff0040', '#ff5a00', '#ffb400', '#ff5a00'].map(hexToRgb),
+  tavuskusu: ['#00ffd5', '#0077ff', '#00ff6a', '#0077ff'].map(hexToRgb),
+  arktik: ['#ffffff', '#00e1ff', '#7ab8ff', '#00e1ff'].map(hexToRgb),
+  pastel: ['#ff8fab', '#ffc46b', '#f6ff7a', '#8dff9a', '#7af0ff', '#8fa8ff', '#c79bff'].map(hexToRgb),
+  rosegold: ['#ff5c8a', '#ff9a76', '#ffc9a8', '#ff9a76'].map(hexToRgb),
+  ozel: ['#ff0055', '#7a00ff', '#00c8ff'].map(hexToRgb), // Özel: kullanıcının 3 rengi (setCustomPalette)
 };
+// Özel palet: efektin pc1–pc3 renklerinden. Aynı anda tek efekt oynadığı için tek kayıt yeter.
+let customKey = '';
+export function setCustomPalette(p) {
+  const k = `${p.pc1}|${p.pc2}|${p.pc3}`;
+  if (k === customKey || ![p.pc1, p.pc2, p.pc3].every((h) => /^#[0-9a-f]{6}$/i.test(h || ''))) return;
+  customKey = k; PALETTES.ozel = [p.pc1, p.pc2, p.pc3].map(hexToRgb);
+}
 export const PALETTE_OPTS = [
   // Görünen adlar İngilizce (kullanıcının isteği); kimlikler (ilk sütun) kayıtlı ayarlarda geçtiği için değişmez.
   ['gokkusagi', 'Prism'], ['aurora', 'Borealis'], ['okyanus', 'Abyss'], ['gunbatimi', 'Afterglow'],
@@ -90,6 +129,8 @@ export const PALETTE_OPTS = [
   ['atesbuz', 'Fire & Ice'], ['zumrut', 'Emerald'], ['nebula', 'Nebula'],
   ['lagun', 'Lagoon'], ['zehir', 'Toxic'], ['bakir', 'Copper'], ['vapor', 'Vaporwave'],
   ['yesilkod', 'Mainframe'], ['seker', 'Candy Pop'], ['kraliyet', 'Royale'], ['tropik', 'Tropicana'],
+  ['neon', 'Neon'], ['derinuzay', 'Deep Space'], ['safak', 'Sunrise'], ['tavuskusu', 'Peacock'],
+  ['arktik', 'Arctic'], ['pastel', 'Pastel'], ['rosegold', 'Rose Gold'], ['ozel', 'Custom'],
 ];
 export function paletteCss(name) {
   const stops = [];
@@ -121,6 +162,11 @@ const NEIGH = KEYS.map((a) => KEYS.filter((b) => {
 }));
 
 export const EFFECTS = [
+  {
+    id: 'solid', name: 'Sabit renk', hint: 'Tüm tuşlar seçtiğin tek renkte yanar.',
+    params: [{ key: 'color', label: 'Renk', type: 'color', def: '#ffffff' }],
+    frame({ p, out }) { const c = hexToRgb(p.color); for (let i = 0; i < N; i++) put(out, i, c); },
+  },
   {
     id: 'rainbow', name: 'Gökkuşağı dalgası', hint: 'Klavyenin üzerinden akan renk bandı.',
     params: [
@@ -1194,6 +1240,18 @@ for (const fx of EFFECTS) {
   const at = fx.params.findIndex((q) => q.key === 'speed') + 1;
   fx.params.splice(at, 0, { key: 'brightness', label: 'Parlaklık', type: 'range', min: 5, max: 100, step: 1, def: 100, unit: '%' });
 }
+// Palet seçen her efektte "Custom" paletin üç rengi; arayüz bunları yalnız Custom seçiliyken gösterir.
+for (const fx of EFFECTS) {
+  const at = fx.params.findIndex((q) => q.key === 'palette');
+  if (at < 0 || fx.params.some((q) => q.key === 'pc1')) continue;
+  const showIf = (p) => p.palette === 'ozel';
+  fx.params.splice(at + 1, 0,
+    { key: 'pc1', label: 'Renk 1', type: 'color', def: '#ff0055', showIf },
+    { key: 'pc2', label: 'Renk 2', type: 'color', def: '#7a00ff', showIf },
+    { key: 'pc3', label: 'Renk 3', type: 'color', def: '#00c8ff', showIf });
+  const frame = fx.frame;
+  fx.frame = function (ctx) { if (ctx.p.palette === 'ozel') setCustomPalette(ctx.p); return frame.call(this, ctx); };
+}
 export const brightnessOf = (p) => (typeof p?.brightness === 'number' ? p.brightness / 100 : 1);
 
 // Canlı efektin klavyede kalıcı karşılığı: firmware özel animasyon saklayamadığı için
@@ -1207,6 +1265,7 @@ const solid = (hex) => { const c = hexToRgb(hex); return KEYS.map(() => c); };
 // olarak kaydedilir; Nefes (3) yalnızca kendisi nefes efekti olan "İki renkli nefes"te kullanılır.
 const BUILTIN_RAINBOW = 'Dalga ve Geçişli hareketleri yalnızca klavyenin kendi gökkuşağını gösterebiliyor';
 const ONBOARD = {
+  solid(p) { return { mode: 1, rgb: solid(p.color) }; },
   // Gökkuşağı dahil hiçbir palet firmware'in Dalga/Geçişli moduna gönderilmez: o modlar
   // parlaklığı da oynatıyor (nefes gibi görünüyor). Kayıt her zaman sabit renktir; akış servisle oynar.
   rainbow(p) {
@@ -1245,6 +1304,6 @@ const ONBOARD = {
     speed: Math.min(1, Math.max(0, (p.speed - 1) / 9)),
   }),
 };
-export const onboardFor = (fx, p) => ONBOARD[fx.id]?.(p) ?? null;
+export const onboardFor = (fx, p) => { if (p?.palette === 'ozel') setCustomPalette(p); return ONBOARD[fx.id]?.(p) ?? null; };
 
 export const defaultsFor = (fx) => Object.fromEntries(fx.params.map((q) => [q.key, q.def]));

@@ -3,7 +3,7 @@ import {
   keySpeedRange, MOOD_SPEED, keyBrightCap, moodBrightCap, decodeParams, GAMMA,
 } from './protocol.js';
 import { KEYS, KEY_BY_CODE, WIDTH_U, HEIGHT_U } from './layout.js';
-import { EFFECTS, defaultsFor, hsv, pal, PALETTE_OPTS, hexToRgb, paletteCss, brightnessOf } from './effects.js';
+import { EFFECTS, defaultsFor, hsv, pal, PALETTE_OPTS, hexToRgb, paletteCss, brightnessOf, setCustomPalette } from './effects.js';
 import { Engine } from './engine.js';
 import { colorControl, enhanceColorInput, closeColorPicker } from './colorpicker.js';
 
@@ -380,7 +380,9 @@ function renderParams(fx) {
   closeColorPicker();
   const box = $('#fxParams'); box.innerHTML = '';
   const p = paramsFor(fx);
+  if (p.palette === 'ozel') setCustomPalette(p);
   for (const q of fx.params) {
+    if (q.showIf && !q.showIf(p)) continue; // ör. Custom paletin renkleri yalnız Custom seçiliyken
     const lab = document.createElement('label');
     lab.className = 'field' + (q.type === 'toggle' ? ' check' : '');
     let input;
@@ -393,7 +395,14 @@ function renderParams(fx) {
       lab.append(Object.assign(document.createElement('span'), { textContent: q.label }), input, out);
     } else if (q.type === 'color') {
       // 'input' olayı #fxParams'taki dinleyiciye ulaşır: oynarken renk servise de gider
-      const ctl = colorControl(p[q.key], (hex) => { p[q.key] = hex; saveStore(); ctl.el.dispatchEvent(new Event('input', { bubbles: true })); });
+      const ctl = colorControl(p[q.key], (hex) => {
+        p[q.key] = hex; saveStore();
+        if (q.key.startsWith('pc')) { // Custom paletin şeridi yeni renklerle
+          setCustomPalette(p);
+          const bar = $('.strip[data-pal="ozel"] i', box); if (bar) bar.style.background = paletteCss('ozel');
+        }
+        ctl.el.dispatchEvent(new Event('input', { bubbles: true }));
+      });
       lab.append(Object.assign(document.createElement('span'), { textContent: q.label }), ctl.el);
     } else if (q.type === 'select' && q.options === PALETTE_OPTS) {
       // Palet: isim listesi yerine renk şeritleri
@@ -403,8 +412,10 @@ function renderParams(fx) {
         const s = paletteStrip(v, t);
         s.setAttribute('aria-pressed', String(v === p[q.key]));
         s.addEventListener('click', () => {
+          const was = p[q.key];
           p[q.key] = v; saveStore();
           $$('.strip', strips).forEach((x) => x.setAttribute('aria-pressed', String(x === s)));
+          if ((was === 'ozel') !== (v === 'ozel')) queueMicrotask(() => renderParams(fx)); // Custom renkleri göster / gizle
         });
         strips.append(s);
       }
