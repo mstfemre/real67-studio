@@ -1,6 +1,6 @@
 # Real67 Studio
 
-An unofficial lighting controller for the MelGeek **Real67** keyboard, for **Windows** and **Linux (Omarchy / Hyprland)**. It runs as a web app in your browser. The keyboard's built-in RGB modes are few and limited, so this project adds **40 live effects**, **37 colour palettes** plus your own, key-reactive lighting, favourites, hotkeys and ambient (mood) light control.
+An unofficial lighting controller for the MelGeek **Real67** keyboard, for **Windows** and **Linux (Omarchy / Hyprland)**. It runs as a web app in your browser. The keyboard's built-in RGB modes are few and limited, so this project adds **41 live effects**, **47 colour palettes** plus your own, key-reactive lighting, favourites, hotkeys and ambient (mood) light control.
 
 A small background service plays the effects. You can close the browser and the lights keep flowing; after a reboot they pick up where they left off.
 
@@ -48,9 +48,14 @@ The Real67's official tool, [MelGeek Hive](https://hive.melgeek.com), offers onl
 
 ## Features
 
-- **40 live effects**, each with its own speed, brightness and style settings, including a plain **solid colour**
+- **41 live effects**, each with its own speed, brightness and style settings, including a plain **solid colour**
 - **Key-reactive effects** (Ripples, Key trail, Typing flow, Fireworks, Laser, Heat map, Constellation, Lightning) that react to whatever you type, in any program; the keyboard stays dark until you press a key
-- **37 colour palettes**, selectable in every effect that uses one, plus a **Custom** palette built from three colours you pick; colours blend in OKLab, so transitions stay bright instead of turning muddy
+- **47 colour palettes**, selectable in every effect that uses one, plus a **Custom** palette built from three colours you pick and a **Wallpaper** palette taken from your desktop background (Linux / Omarchy); colours blend in OKLab, so transitions stay bright instead of turning muddy
+- **Music mode** (Linux): any non-reactive effect can follow the music playing on your computer, by brightness, speed or both
+- **Smooth transitions:** switching effect, palette or colour blends over half a second instead of jumping
+- **Key highlight:** keep chosen keys (WASD, arrows, a gaming set or your own pick) lit in a fixed colour over any effect; Caps Lock can light up too (Linux)
+- **Per-app effects** (Hyprland): assign an effect to an app; it plays while that app is focused and the previous effect returns afterwards
+- **Smooth dark tones:** fading effects no longer step down visibly at low brightness (temporal dithering)
 - **Favourites:** save an effect with its exact settings and replay it in one click
 - **Hotkeys:** switch effects and change brightness without opening the interface
 - **Ambient light:** colour, mode, speed and brightness, plus automatic colour that follows the playing effect
@@ -126,12 +131,13 @@ The Real67's official tool, [MelGeek Hive](https://hive.melgeek.com), offers onl
 | Heartbeat (*Kalp atışı*) | A double-beat pulse spreading from the centre |
 | Scanner (*Tarayıcı*) | A bar of light sweeping back and forth |
 | Fireflies (*Ateş böcekleri*) | Soft points of light drifting in the dark |
-| Equalizer (*Ekolayzer*) | Bouncing bars (an animation; it does not listen to audio) |
+| Equalizer (*Ekolayzer*) | Bouncing bars; on Linux they follow the music playing (bass on the left, treble on the right) |
 | Snake (*Yılan*) | A glowing snake winding between the keys |
+| Screen colour (*Ekran rengi*) | Each key takes the colour of the matching area of your screen (Linux / Hyprland, uses `grim`) |
 
 **Bold** effects react to key presses.
 
-**Palettes:** Prism, Borealis, Abyss, Afterglow, Venom, Magma, Cyberpunk, Bloodmoon, Synthwave, Eclipse, Solar Flare, Mojito, Miami Vice, Ultraviolet, Hyperspace, Noir, Glacier, Midas, Sakura, Fire & Ice, Emerald, Nebula, Lagoon, Toxic, Copper, Vaporwave, Mainframe, Candy Pop, Royale, Tropicana, Neon, Deep Space, Sunrise, Peacock, Arctic, Pastel, Rose Gold, and **Custom** (three colours of your own).
+**Palettes:** Prism, Borealis, Abyss, Afterglow, Venom, Magma, Cyberpunk, Bloodmoon, Synthwave, Eclipse, Solar Flare, Mojito, Miami Vice, Ultraviolet, Hyperspace, Noir, Glacier, Midas, Sakura, Fire & Ice, Emerald, Nebula, Lagoon, Toxic, Copper, Vaporwave, Mainframe, Candy Pop, Royale, Tropicana, Neon, Deep Space, Sunrise, Peacock, Arctic, Pastel, Rose Gold, Electric, Bubblegum, Citrus, Mint, Sunset Glow, Polar, Blaze, Lavender, Tidal, Soft Spectrum, **Wallpaper** (colours from your desktop background) and **Custom** (three colours of your own).
 
 ## Installation
 
@@ -197,6 +203,9 @@ Key presses are read from the Real67's own `/dev/input/event*` nodes (evdev). Th
   | Ctrl+Alt+↑ / ↓ | Raise / lower the brightness of the playing effect (hold to repeat) |
 
   Hotkeys also reach the program in front. If that program uses the same keys, it reacts too (for example, Ctrl+Alt+↑ / ↓ adds cursors in VS Code).
+- **Müzik** (*Music*) in an effect's settings: off, brightness, speed or both; **Müzik etkisi** sets how strongly it reacts. Audio is captured (via `parec`) only while this is on.
+- **Tuş vurgusu** (*Key highlight*) card: pick a preset or choose keys by clicking them in the preview.
+- **Uygulamaya göre efekt** (*Per-app effect*) card: pick a running app and assign the current effect to it. Choosing an effect by hand overrides the rule until focus changes.
 - You can close the browser; the effect keeps playing in the background.
 - When the service is not running or the computer is off, the keyboard shows the lighting stored in its own memory.
 

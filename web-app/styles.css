@@ -615,3 +615,16 @@ html.desktop .bar:has(#status[data-state="on"]):not(:has(#connectBtn:not([hidden
 html.desktop body:has(#status[data-state="on"]) main { padding-top: 22px; }
 
 .fx { background-color: rgba(30, 32, 48, .55); }
+
+/* Tuş vurgusu ve uygulama kuralları (.mood-card değil: ortam ışığı kodu o kartlardaki düğmeleri kapatıyor) */
+.side-card { padding: 22px 26px 24px; }
+.key.layer-sel { outline: 2px solid var(--ink); outline-offset: -2px; }
+#layerPresets { display: flex; flex-wrap: wrap; gap: 6px; }
+#appsCard .row { display: flex; gap: 8px; align-items: center; }
+#appsCard select { flex: 1; min-width: 0; }
+.app-list { margin-top: 12px; display: grid; gap: 6px; }
+.app-rule { display: flex; align-items: center; gap: 10px; font-size: .875rem; }
+.app-rule b { font-weight: 600; }
+.app-rule span { color: var(--ink-3); flex: 1; }
+.app-rule[data-on="true"] b::after { content: ' ●'; color: var(--accent, currentColor); }
+.app-rule button { border: 0; background: none; color: var(--ink-3); cursor: pointer; font-size: 1rem; }

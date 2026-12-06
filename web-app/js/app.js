@@ -3,7 +3,7 @@ import {
   keySpeedRange, MOOD_SPEED, keyBrightCap, moodBrightCap, decodeParams, GAMMA,
 } from './protocol.js';
 import { KEYS, KEY_BY_CODE, WIDTH_U, HEIGHT_U } from './layout.js';
-import { EFFECTS, defaultsFor, hsv, pal, PALETTE_OPTS, hexToRgb, paletteCss, brightnessOf, setCustomPalette } from './effects.js';
+import { EFFECTS, defaultsFor, hsv, pal, PALETTE_OPTS, hexToRgb, paletteCss, brightnessOf, setCustomPalette, setThemePalette } from './effects.js';
 import { Engine } from './engine.js';
 import { colorControl, enhanceColorInput, closeColorPicker } from './colorpicker.js';
 
@@ -184,6 +184,7 @@ engine.onFrame((final, raw) => {
     const m = engine.master * brightnessOf(engine.params); // önizleme de efektin parlaklığını gösterir
     const view = new Float32Array(raw.length);
     for (let i = 0; i < raw.length; i++) view[i] = Math.min(1, Math.max(0, raw[i])) * m;
+    layerOverlay(view);
     showRGB(view);
   }
   if (!document.hidden) updateAccent(raw);
@@ -376,6 +377,8 @@ function paletteStrip(id, name) {
   return b;
 }
 
+// showIf'li alanların o anki görünürlüğü (değişirse ayarlar yeniden çizilir)
+const visKey = (fx, p) => fx.params.filter((q) => q.showIf).map((q) => (q.showIf(p) ? 1 : 0)).join('');
 function renderParams(fx) {
   closeColorPicker();
   const box = $('#fxParams'); box.innerHTML = '';
@@ -415,7 +418,7 @@ function renderParams(fx) {
           const was = p[q.key];
           p[q.key] = v; saveStore();
           $$('.strip', strips).forEach((x) => x.setAttribute('aria-pressed', String(x === s)));
-          if ((was === 'ozel') !== (v === 'ozel')) queueMicrotask(() => renderParams(fx)); // Custom renkleri göster / gizle
+          if (visKey(fx, { ...p, [q.key]: was }) !== visKey(fx, p)) queueMicrotask(() => renderParams(fx)); // ör. Custom renkleri göster / gizle
         });
         strips.append(s);
       }
@@ -425,7 +428,11 @@ function renderParams(fx) {
     } else if (q.type === 'select') {
       input = document.createElement('select');
       for (const [v, t] of q.options) input.append(new Option(t, v, false, v === p[q.key]));
-      input.addEventListener('change', () => { p[q.key] = input.value; saveStore(); });
+      input.addEventListener('change', () => {
+        const before = visKey(fx, p);
+        p[q.key] = input.value; saveStore();
+        if (before !== visKey(fx, p)) queueMicrotask(() => renderParams(fx)); // ör. Müzik açılınca "Müzik etkisi"
+      });
       lab.append(Object.assign(document.createElement('span'), { textContent: q.label }), input);
     } else if (q.type === 'toggle') {
       input = Object.assign(document.createElement('input'), { type: 'checkbox', checked: !!p[q.key] });
@@ -473,13 +480,16 @@ async function svcCall(path, body) {
   if (!r.ok || !data.service && path === 'status') throw new Error(data.error || 'Arka plan servisi yanıt vermedi');
   return data;
 }
-const svcConfig = () => ({ fxId: app.fx.id, params: paramsFor(app.fx), master: engine.master, gamma: engine.gamma, fps: engine.fps });
+const svcConfig = () => ({ fxId: app.fx.id, params: paramsFor(app.fx), master: engine.master, gamma: engine.gamma, fps: engine.fps, dither: store.dither ?? true });
 async function svcPoll() {
   const before = `${svc.ok}|${svc.playing}|${svc.connected}`;
   try { Object.assign(svc, await svcCall('status'), { ok: true }); }
   catch { Object.assign(svc, { ok: false, playing: false, connected: false, fps: 0 }); }
   if (before !== `${svc.ok}|${svc.playing}|${svc.connected}`) { setLiveBtn(); setStageNote(); }
   if (svc.ok) syncMoodFromService();
+  if (svc.ok && svc.theme && setThemePalette(svc.theme)) $$('.strip[data-pal="tema"] i').forEach((b) => (b.style.background = paletteCss('tema')));
+  if (svc.ok && svc.layer && !layer.loaded) { layer.loaded = true; Object.assign(layer, svc.layer); renderLayer(); }
+  if (svc.ok && svc.app !== appsState.current) { appsState.current = svc.app; renderApps(); }
   renderConn();
   // Servis ilk kez görüldüğünde (ya da yeniden açıldığında) ortam ışığı ayarlarını ondan oku
   if (svc.ok && !svc.moodLoaded) {
@@ -1307,3 +1317,91 @@ setLiveBtn(); setStageNote();
 loadModes(); loadMood();
 renderMoodAuto();
 window.__real67 = app; // hata ayıklama
+
+// ------------------------------------------------------------ tuş vurgusu katmanı
+// Seçili tuşlar her efektin üstünde sabit renkte (servis uygular; önizleme de gösterir).
+const layer = { loaded: false, on: false, keys: [], color: '#ff2a2a', caps: false, capsColor: '#ffffff', pick: false };
+const keyIdx = (...codes) => codes.map((c) => KEYS.find((k) => k.code === c)?.i).filter((i) => i !== undefined);
+const LAYER_PRESETS = {
+  wasd: keyIdx('KeyW', 'KeyA', 'KeyS', 'KeyD'),
+  arrows: keyIdx('ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'),
+  game: keyIdx('Digit1', 'Digit2', 'Digit3', 'Digit4', 'Tab', 'KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyA', 'KeyS', 'KeyD', 'KeyF', 'ShiftLeft', 'ControlLeft', 'Space'),
+  none: [],
+};
+const layerColorCtl = colorControl(layer.color, (hex) => { layer.color = hex; pushLayer(); });
+const capsColorCtl = colorControl(layer.capsColor, (hex) => { layer.capsColor = hex; pushLayer(); });
+$('#layerColor').append(layerColorCtl.el);
+$('#layerCapsColor').append(capsColorCtl.el);
+let layerT = null;
+function pushLayer() { // sürüklerken servisi boğmasın
+  renderLayer();
+  clearTimeout(layerT);
+  layerT = setTimeout(() => { const { on, keys, color, caps, capsColor } = layer; svcCall('layer', { on, keys, color, caps, capsColor }).catch(() => {}); }, 60);
+}
+function renderLayer() {
+  $('#layerOn').checked = layer.on; $('#layerCaps').checked = layer.caps;
+  layerColorCtl.set(layer.color); capsColorCtl.set(layer.capsColor);
+  $('#layerPick').setAttribute('aria-pressed', String(layer.pick));
+  const sel = new Set(layer.keys);
+  board.querySelectorAll('.key').forEach((el) => el.classList.toggle('layer-sel', layer.pick && sel.has(+el.dataset.i)));
+  $$('#layerPresets [data-preset]').forEach((b) => {
+    const pr = LAYER_PRESETS[b.dataset.preset];
+    b.setAttribute('aria-pressed', String(pr.length > 0 && pr.length === sel.size && pr.every((i) => sel.has(i))));
+  });
+}
+function layerOverlay(view) {
+  if (!layer.on) return;
+  const c = hexToRgb(layer.color);
+  for (const i of layer.keys) { view[i * 3] = c[0]; view[i * 3 + 1] = c[1]; view[i * 3 + 2] = c[2]; }
+}
+$('#layerOn').addEventListener('change', (e) => { layer.on = e.target.checked; pushLayer(); });
+$('#layerCaps').addEventListener('change', (e) => { layer.caps = e.target.checked; pushLayer(); });
+$('#layerPresets').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-preset]');
+  if (b) { layer.keys = [...LAYER_PRESETS[b.dataset.preset]]; if (layer.keys.length) layer.on = true; pushLayer(); }
+});
+$('#layerPick').addEventListener('click', () => { layer.pick = !layer.pick; renderLayer(); });
+board.addEventListener('click', (e) => {
+  if (!layer.pick) return;
+  const el = e.target.closest('.key'); if (!el) return;
+  const i = +el.dataset.i, set = new Set(layer.keys);
+  set.has(i) ? set.delete(i) : set.add(i);
+  layer.keys = [...set]; layer.on = true; pushLayer();
+});
+
+// ------------------------------------------------------------ uygulamaya göre efekt
+const appsState = { rules: [], clients: [], current: null, available: false };
+const fxName = (id) => EFFECTS.find((f) => f.id === id)?.name ?? id;
+async function loadApps() {
+  try { Object.assign(appsState, await svcCall('apps')); } catch { return; }
+  const sel = $('#appPick'), keep = sel.value;
+  sel.innerHTML = '';
+  const names = new Set(appsState.clients.map((c) => c.class));
+  if (appsState.active?.class) names.add(appsState.active.class);
+  for (const r of appsState.rules) names.add(r.cls);
+  for (const n of [...names].filter((n) => !/^(chrome-localhost__studio|real67)/i.test(n)).sort()) sel.append(new Option(n, n, false, n === keep));
+  $('#appsCard').hidden = !appsState.available;
+  renderApps();
+}
+function renderApps() {
+  const box = $('#appList'); box.innerHTML = '';
+  for (const r of appsState.rules) {
+    const row = document.createElement('div'); row.className = 'app-rule';
+    row.dataset.on = String(appsState.current?.toLowerCase() === r.cls.toLowerCase());
+    const del = Object.assign(document.createElement('button'), { type: 'button', textContent: '×', title: 'Kaldır' });
+    del.addEventListener('click', async () => { Object.assign(appsState, await svcCall('apps/remove', { cls: r.cls }).catch(() => ({}))); renderApps(); });
+    row.append(Object.assign(document.createElement('b'), { textContent: r.cls }), Object.assign(document.createElement('span'), { textContent: fxName(r.cfg.fxId) }), del);
+    box.append(row);
+  }
+}
+$('#appAdd').addEventListener('click', async () => {
+  const cls = $('#appPick').value; if (!cls) return;
+  try { Object.assign(appsState, await svcCall('apps/add', { cls, cfg: svcConfig() })); renderApps(); } catch { /* servis yok */ }
+});
+$('#appPick').addEventListener('focus', loadApps);
+loadApps();
+setInterval(() => { if (!document.hidden) loadApps(); }, 10000);
+
+// genel: yumuşak koyu tonlar (titreşimli yuvarlama)
+$('#dither').checked = store.dither ?? true;
+$('#dither').addEventListener('change', (e) => { store.dither = e.target.checked; saveStore(); svcPush(); });

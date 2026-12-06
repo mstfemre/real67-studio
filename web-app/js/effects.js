@@ -111,7 +111,28 @@ const PALETTES = {
   pastel: ['#ff8fab', '#ffc46b', '#f6ff7a', '#8dff9a', '#7af0ff', '#8fa8ff', '#c79bff'].map(hexToRgb),
   rosegold: ['#ff5c8a', '#ff9a76', '#ffc9a8', '#ff9a76'].map(hexToRgb),
   ozel: ['#ff0055', '#7a00ff', '#00c8ff'].map(hexToRgb), // Özel: kullanıcının 3 rengi (setCustomPalette)
+  // Parlak ve yumuşak paletler: koyu / gri durak yok, komşu tonlar sırayla, döngü aynı renge döner
+  elektrik: ['#00e5ff', '#3d5cff', '#b400ff', '#3d5cff'].map(hexToRgb),
+  sekerpembe: ['#ff3df2', '#ff5ca8', '#ff8fd8', '#c75cff'].map(hexToRgb),
+  narenciye: ['#ffee00', '#ffb300', '#ff6a00', '#ffb300'].map(hexToRgb),
+  nane: ['#00ffb3', '#00ffe5', '#4dffa0', '#00e5ff'].map(hexToRgb),
+  aksamisigi: ['#ff2a6d', '#ff6b3d', '#ffb627', '#ff6b3d'].map(hexToRgb),
+  kutup: ['#7df9ff', '#4d9fff', '#b18cff', '#4d9fff'].map(hexToRgb),
+  alev: ['#ff1f00', '#ff6a00', '#ffc400', '#ff6a00'].map(hexToRgb),
+  lavanta: ['#c77dff', '#9d4dff', '#ff7de9', '#9d4dff'].map(hexToRgb),
+  gelgit: ['#00fff0', '#00b8ff', '#0066ff', '#00b8ff'].map(hexToRgb),
+  yumusakspektrum: Array.from({ length: 12 }, (_, i) => hsv(i / 12, 0.72, 1)),
+  // Duvar kağıdı: servis duvar kağıdından çıkarır (setThemePalette); yüklenene kadar bu duraklar
+  tema: ['#ff2bd6', '#7a00ff', '#00c8ff', '#7a00ff'].map(hexToRgb),
 };
+let themeKey = '';
+export function setThemePalette(stops) {
+  if (!Array.isArray(stops) || stops.length < 2 || !stops.every((h) => /^#[0-9a-f]{6}$/i.test(h))) return false;
+  const k = stops.join('|');
+  if (k === themeKey) return false;
+  themeKey = k; PALETTES.tema = stops.map(hexToRgb);
+  return true;
+}
 // Özel palet: efektin pc1–pc3 renklerinden. Aynı anda tek efekt oynadığı için tek kayıt yeter.
 let customKey = '';
 export function setCustomPalette(p) {
@@ -130,7 +151,11 @@ export const PALETTE_OPTS = [
   ['lagun', 'Lagoon'], ['zehir', 'Toxic'], ['bakir', 'Copper'], ['vapor', 'Vaporwave'],
   ['yesilkod', 'Mainframe'], ['seker', 'Candy Pop'], ['kraliyet', 'Royale'], ['tropik', 'Tropicana'],
   ['neon', 'Neon'], ['derinuzay', 'Deep Space'], ['safak', 'Sunrise'], ['tavuskusu', 'Peacock'],
-  ['arktik', 'Arctic'], ['pastel', 'Pastel'], ['rosegold', 'Rose Gold'], ['ozel', 'Custom'],
+  ['arktik', 'Arctic'], ['pastel', 'Pastel'], ['rosegold', 'Rose Gold'],
+  ['elektrik', 'Electric'], ['sekerpembe', 'Bubblegum'], ['narenciye', 'Citrus'], ['nane', 'Mint'],
+  ['aksamisigi', 'Sunset Glow'], ['kutup', 'Polar'], ['alev', 'Blaze'], ['lavanta', 'Lavender'],
+  ['gelgit', 'Tidal'], ['yumusakspektrum', 'Soft Spectrum'],
+  ['tema', 'Wallpaper'], ['ozel', 'Custom'],
 ];
 export function paletteCss(name) {
   const stops = [];
@@ -166,6 +191,42 @@ export const EFFECTS = [
     id: 'solid', name: 'Sabit renk', hint: 'Tüm tuşlar seçtiğin tek renkte yanar.',
     params: [{ key: 'color', label: 'Renk', type: 'color', def: '#ffffff' }],
     frame({ p, out }) { const c = hexToRgb(p.color); for (let i = 0; i < N; i++) put(out, i, c); },
+  },
+  {
+    id: 'screen', name: 'Ekran rengi', hint: 'Tuşlar ekranın renklerini izler: her tuş ekranda kendi konumundaki rengi alır.',
+    needsScreen: true, noMusic: true,
+    params: [
+      { key: 'smooth', label: 'Yumuşatma', type: 'range', min: 0, max: 1, step: 0.01, def: 0.5 },
+      { key: 'sat', label: 'Canlılık', type: 'range', min: 0, max: 1, step: 0.01, def: 0.4 },
+      { key: 'single', label: 'Tek renk (ortalama)', type: 'toggle', def: false },
+    ],
+    init(s) { s.c = new Float32Array(N * 3); s.on = false; },
+    frame({ t, dt, p, out, s, screen }) {
+      let src;
+      if (screen?.grid) {
+        const g = screen.grid, cols = screen.cols || 16, rows = screen.rows || 5;
+        if (p.single) {
+          let r = 0, gg = 0, b = 0; const n = cols * rows;
+          for (let i = 0; i < n; i++) { r += g[i * 3]; gg += g[i * 3 + 1]; b += g[i * 3 + 2]; }
+          const avg = [r / n, gg / n, b / n]; src = () => avg;
+        } else {
+          src = (k) => {
+            const x = Math.min(cols - 1, Math.floor((k.cx / WIDTH_U) * cols)), y = Math.min(rows - 1, Math.floor((k.row / HEIGHT_U) * rows));
+            const o = (y * cols + x) * 3; return [g[o], g[o + 1], g[o + 2]];
+          };
+        }
+      } else src = (k) => hsv(k.cx / WIDTH_U * 0.3 + t * 0.03, 0.6, 0.6); // önizleme: ekran yok
+      // Canlılık: griden uzaklaştır; Yumuşatma: zamanda süzgeç (0 → anında, 1 → ~0,6 sn)
+      const a = s.on ? 1 - Math.exp(-dt / (0.015 + p.smooth * 0.6)) : 1; s.on = true;
+      for (const k of KEYS) {
+        let [r, g, b] = src(k);
+        const m = (r + g + b) / 3, f = 1 + p.sat * 1.2;
+        r = clamp(m + (r - m) * f); g = clamp(m + (g - m) * f); b = clamp(m + (b - m) * f);
+        const o = k.i * 3;
+        s.c[o] += (r - s.c[o]) * a; s.c[o + 1] += (g - s.c[o + 1]) * a; s.c[o + 2] += (b - s.c[o + 2]) * a;
+        out[o] = s.c[o]; out[o + 1] = s.c[o + 1]; out[o + 2] = s.c[o + 2];
+      }
+    },
   },
   {
     id: 'rainbow', name: 'Gökkuşağı dalgası', hint: 'Klavyenin üzerinden akan renk bandı.',
@@ -1153,17 +1214,23 @@ export const EFFECTS = [
     },
   },
   {
-    id: 'equalizer', name: 'Ekolayzer', hint: 'Müzik çalıyormuş gibi zıplayan çubuklar (ses dinlemez, canlandırmadır).',
+    id: 'equalizer', name: 'Ekolayzer', hint: 'Çalan müziğe göre zıplayan çubuklar (solda bas, sağda tiz). Ses yokken kendi kendine oynar.', noMusic: true,
     params: [
       { key: 'speed', label: 'Hız', type: 'range', min: 0.2, max: 4, step: 0.05, def: 1.5 },
       { key: 'peak', label: 'Tepe noktaları', type: 'toggle', def: true },
       { key: 'palette', label: 'Palet', type: 'select', options: PALETTE_OPTS, def: 'gokkusagi' },
     ],
     init(s) { s.ph = 0; s.h = new Float32Array(WIDTH_U); s.peak = new Float32Array(WIDTH_U); },
-    frame({ dt, p, out, s }) {
+    frame({ dt, p, out, s, audio }) {
       s.ph += dt * p.speed;
+      const live = audio?.ok && audio.level > 0.02;
       for (let c = 0; c < WIDTH_U; c++) {
-        s.h[c] = clamp(noise3(c * 0.35, s.ph * 1.6, 0) * 1.6 - 0.25 + 0.2 * Math.sin(s.ph * 3 + c)) * HEIGHT_U;
+        if (live) { // soldan sağa bas → orta → tiz, sütunlar arasında hafif dalgalanma
+          const x = c / (WIDTH_U - 1);
+          const band = x < 0.5 ? mix(audio.bass, audio.mid, x * 2) : mix(audio.mid, audio.treble, (x - 0.5) * 2);
+          const target = clamp(band * (0.75 + 0.5 * noise3(c * 0.6, s.ph * 2, 7)) + audio.beat * 0.15 * (1 - x)) * HEIGHT_U;
+          s.h[c] += (target - s.h[c]) * (1 - Math.exp(-dt / 0.05));
+        } else s.h[c] = clamp(noise3(c * 0.35, s.ph * 1.6, 0) * 1.6 - 0.25 + 0.2 * Math.sin(s.ph * 3 + c)) * HEIGHT_U;
         s.peak[c] = Math.max(s.h[c], s.peak[c] - dt * 2.5);
       }
       for (const k of KEYS) {
@@ -1251,6 +1318,25 @@ for (const fx of EFFECTS) {
     { key: 'pc3', label: 'Renk 3', type: 'color', def: '#00c8ff', showIf });
   const frame = fx.frame;
   fx.frame = function (ctx) { if (ctx.p.palette === 'ozel') setCustomPalette(ctx.p); return frame.call(this, ctx); };
+}
+// Müzik modu: efektin kendisine dokunmadan, çalan müziğe göre parlaklığı ve / veya hızı oynatır.
+const MUSIC_OPTS = [['off', 'Kapalı'], ['pulse', 'Parlaklık'], ['speed', 'Hız'], ['both', 'Parlaklık + hız']];
+for (const fx of EFFECTS) {
+  if (fx.noMusic || fx.needsKeys || fx.params.some((q) => q.key === 'music')) continue;
+  const at = fx.params.findIndex((q) => q.key === 'brightness') + 1;
+  fx.params.splice(at, 0,
+    { key: 'music', label: 'Müzik', type: 'select', options: MUSIC_OPTS, def: 'off' },
+    { key: 'musicAmt', label: 'Müzik etkisi', type: 'range', min: 0.1, max: 1, step: 0.05, def: 0.7, showIf: (p) => p.music && p.music !== 'off' });
+}
+// ms: { t, k } efekt başına müzik saati ve parlaklık çarpanı (servis tutar). audio null → etkisiz.
+export function musicStep(ms, p, audio, dt) {
+  const mode = p.music || 'off';
+  if (mode === 'off' || !audio?.ok) { ms.t += dt; ms.k = 1; return; }
+  const e = clamp(Math.max(audio.level, audio.bass * 0.9)), amt = p.musicAmt ?? 0.7;
+  const speed = mode === 'speed' || mode === 'both' ? mix(1, 0.35 + 2.4 * e, amt) : 1;
+  const pulse = mode === 'pulse' || mode === 'both' ? mix(1, clamp(0.2 + 0.8 * e + 0.3 * audio.beat), amt) : 1;
+  ms.t += dt * speed; ms.dtf = speed;
+  ms.k += (pulse - ms.k) * (1 - Math.exp(-dt / 0.03)); // çok kısa süzgeç: titreme yok, vuruş kaybolmaz
 }
 export const brightnessOf = (p) => (typeof p?.brightness === 'number' ? p.brightness / 100 : 1);
 

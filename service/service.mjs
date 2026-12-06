@@ -16,11 +16,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 // Efekt, protokol ve dizilim kodu web arayüzüyle ortak: tek kaynak web-app/js
-import { EFFECTS, defaultsFor, hexToRgb, brightnessOf } from '../web-app/js/effects.js';
+import { EFFECTS, defaultsFor, hexToRgb, brightnessOf, musicStep, setThemePalette } from '../web-app/js/effects.js';
 import { Real67, VID, PID, USAGE_PAGE, KEY_COUNT, MOOD_COLORS, MOOD_SPEED, decodeParams, keyBrightCap, moodBrightCap, GAMMA } from '../web-app/js/protocol.js';
 import { KEYS, WIDTH_U } from '../web-app/js/layout.js';
 import { glowColor, glowZones, glowCols, glowRow } from './glow.mjs';
 import { pollPresses, resetPresses, keysAvailable, keysError, hotkeyReader } from './keys.mjs';
+// İsteğe bağlı modüller (Linux): yoksa ya da yüklenemezse o özellik sessizce kapalı kalır
+const optional = async (f) => { try { return await import(f); } catch (e) { console.log('Modül yüklenemedi:', f, e.message); return null; } };
+const [audioMod, screenMod, hyprMod, themeMod] = await Promise.all(['./audio.mjs', './screen.mjs', './hypr.mjs', './theme.mjs'].map(optional));
 
 const HID = createRequire(import.meta.url)('node-hid');
 
@@ -85,7 +88,14 @@ const S = {
   timer: null, busy: false, lastSent: null, resyncAt: 0,
   t0: performance.now(), last: performance.now(),
   frames: 0, fpsT: performance.now(), fps: 0,
+  ms: { t: 0, k: 1, dtf: 1 },       // müzik modu: efektin saati ve parlaklık çarpanı
+  prev: null, fadeT0: 0,            // geçiş: önceki efekt (FADE_MS boyunca karıştırılır)
 };
+const FADE_MS = 500;
+const outPrev = new Float32Array(KEY_COUNT * 3);
+const fin = new Float32Array(KEY_COUNT * 3);  // son renk (gama ve parlaklık sonrası, 0..1)
+const ditherAcc = new Float32Array(KEY_COUNT * 3);
+const DITHER_MAX = 48; // 0..255: yalnız koyu tonlarda (basamakların göründüğü yer) titreşimli yuvarlama
 const out = new Float32Array(KEY_COUNT * 3);
 const to255 = (v) => Math.max(0, Math.min(255, Math.round(v * 255)));
 
@@ -107,6 +117,7 @@ function sanitize(cfg) {
     master: typeof cfg.master === 'number' && cfg.master >= 0 && cfg.master <= 1 ? cfg.master : 1,
     gamma: cfg.gamma !== false,
     fps: FPS_CHOICES.includes(cfg.fps) ? cfg.fps : 60,
+    dither: cfg.dither !== false,
   };
 }
 
@@ -207,18 +218,38 @@ async function tick() {
     const dt = Math.min(0.25, (now - S.last) / 1000);
     S.last = now;
     const presses = S.fx.needsKeys ? pollPresses() : []; // yalnızca basışa tepki veren efektlerde
-    S.fx.frame({ t: (now - S.t0) / 1000, dt, p: S.cfg.params, out, s: S.fxState, presses, audio: null, screen: null });
+    syncSources();
+    const audio = AUDIO?.running ? AUDIO.get() : null, screen = SCREEN?.running ? SCREEN.get() : null;
+    const scr = screen ? { ...screen, cols: SCREEN_COLS, rows: SCREEN_ROWS } : null;
+    musicStep(S.ms, S.cfg.params, audio, dt);
+    S.fx.frame({ t: S.ms.t, dt: dt * (S.ms.dtf || 1), p: S.cfg.params, out, s: S.fxState, presses, audio, screen: scr });
 
-    const g = S.cfg.gamma ? GAMMA : 1, m = S.cfg.master * brightnessOf(S.cfg.params); // genel × efektin parlaklığı
+    const g = S.cfg.gamma ? GAMMA : 1, m = S.cfg.master * brightnessOf(S.cfg.params) * S.ms.k; // genel × efekt × müzik
+    const lin = (v, k) => Math.pow(Math.min(1, Math.max(0, v)), g) * k;
+    for (let i = 0; i < KEY_COUNT * 3; i++) fin[i] = lin(out[i], m);
+    // Geçiş: önceki efekt de oynamaya devam eder ve FADE_MS içinde yumuşakça bırakılır
+    if (S.prev) {
+      const a = (now - S.fadeT0) / FADE_MS;
+      if (a >= 1) S.prev = null;
+      else {
+        const P = S.prev, w = a * a * (3 - 2 * a);
+        musicStep(P.ms, P.p, audio, dt);
+        P.fx.frame({ t: P.ms.t, dt: dt * (P.ms.dtf || 1), p: P.p, out: outPrev, s: P.st, presses: [], audio, screen: scr });
+        const pm = S.cfg.master * brightnessOf(P.p) * P.ms.k;
+        for (let i = 0; i < KEY_COUNT * 3; i++) fin[i] = fin[i] * w + lin(outPrev[i], pm) * (1 - w);
+      }
+    }
+    applyLayer(fin, g, S.cfg.master);
     const full = !S.lastSent || now > S.resyncAt; // arada bir tam kare: kaçan paket olursa toparlar
     const colors = new Array(KEY_COUNT), changed = [];
+    const q = (j) => { // 0..255; koyu tonlarda hata biriktirerek yuvarla (8 bitin basamakları görünmesin)
+      const v = fin[j] * 255;
+      if (!S.cfg.dither || v >= DITHER_MAX) { ditherAcc[j] = 0; return Math.max(0, Math.min(255, Math.round(v))); }
+      const a = ditherAcc[j] + v, r = Math.round(a);
+      ditherAcc[j] = a - r; return Math.max(0, Math.min(255, r));
+    };
     for (let i = 0; i < KEY_COUNT; i++) {
-      const c = {
-        r: to255(Math.pow(Math.min(1, Math.max(0, out[i * 3])), g) * m),
-        g: to255(Math.pow(Math.min(1, Math.max(0, out[i * 3 + 1])), g) * m),
-        b: to255(Math.pow(Math.min(1, Math.max(0, out[i * 3 + 2])), g) * m),
-        x: 0x33,
-      };
+      const c = { r: q(i * 3), g: q(i * 3 + 1), b: q(i * 3 + 2), x: 0x33 };
       colors[i] = c;
       const p = S.lastSent?.[i];
       if (full || !p || p.r !== c.r || p.g !== c.g || p.b !== c.b) changed.push(i);
@@ -286,17 +317,95 @@ function resume() {
 // bundan anlar ve kendi ekranını ona uydurur.
 const REV = { n: 0, source: null };
 
+const structuredCloneSafe = (o) => { try { return structuredClone(o); } catch { return {}; } };
+
+// ------------------------------------------------------------ ses / ekran / tema / uygulama
+const SCREEN_COLS = 16, SCREEN_ROWS = 5;
+const AUDIO = audioMod?.createAudio({ log }) ?? null;
+// 8/sn: DP-1 (2560x1440) için ~%11 işlemci (12/sn: ~%15); efektin yumuşatması aradaki boşluğu kapatır
+const SCREEN = screenMod?.createScreen({ log, cols: SCREEN_COLS, rows: SCREEN_ROWS, fps: 8 }) ?? null;
+const THEME = themeMod?.createTheme({ log, onChange: (stops) => { if (setThemePalette(stops)) log('Duvar kağıdı paleti:', stops.join(' ')); } }) ?? null;
+// Ses yalnızca müzik modu açık bir efekt ya da Ekolayzer oynarken, ekran yalnızca Ekran rengi oynarken yakalanır
+function syncSources() {
+  const fxs = [S.fx, S.prev?.fx], ps = [S.cfg?.params, S.prev?.p];
+  const wantAudio = fxs.some((f, i) => f && (f.id === 'equalizer' || (ps[i]?.music && ps[i].music !== 'off')));
+  const wantScreen = fxs.some((f) => f?.needsScreen);
+  if (AUDIO && wantAudio !== AUDIO.running) wantAudio ? AUDIO.start() : AUDIO.stop();
+  if (SCREEN && wantScreen !== SCREEN.running) wantScreen ? SCREEN.start() : SCREEN.stop();
+}
+
+// Tuş vurgusu katmanı: seçili tuşlar her efektin üstünde sabit renkte; Caps Lock açıkken Caps tuşu
+const LAYER_DEF = { on: false, keys: [], color: '#ff2a2a', caps: false, capsColor: '#ffffff' };
+const CAPS_KEY = KEYS.find((k) => k.code === 'CapsLock')?.i ?? -1;
+const CAPS = { on: false, t: 0 };
+function capsOn() { // /sys/class/leds/*::capslock (her klavyenin LED'i; biri yanıyorsa açık)
+  const now = Date.now();
+  if (now - CAPS.t < 150) return CAPS.on;
+  CAPS.t = now;
+  try {
+    CAPS.on = fs.readdirSync('/sys/class/leds').filter((d) => d.endsWith('::capslock'))
+      .some((d) => fs.readFileSync(`/sys/class/leds/${d}/brightness`, 'utf8').trim() !== '0');
+  } catch { CAPS.on = false; }
+  return CAPS.on;
+}
+function applyLayer(f, g, master) {
+  const L = persisted.layer;
+  if (!L?.on) return;
+  const put = (i, hex) => { const c = hexToRgb(hex); for (let j = 0; j < 3; j++) f[i * 3 + j] = Math.pow(c[j], g) * master; };
+  for (const i of L.keys) if (i >= 0 && i < KEY_COUNT) put(i, L.color);
+  if (L.caps && CAPS_KEY >= 0 && process.platform === 'linux' && capsOn()) put(CAPS_KEY, L.capsColor);
+}
+function sanitizeLayer(b = {}) {
+  const hex = (v, d) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : d);
+  const cur = persisted.layer ?? LAYER_DEF;
+  return {
+    on: b.on !== undefined ? !!b.on : cur.on,
+    keys: Array.isArray(b.keys) ? [...new Set(b.keys.filter((i) => Number.isInteger(i) && i >= 0 && i < KEY_COUNT))] : cur.keys,
+    color: hex(b.color, cur.color), caps: b.caps !== undefined ? !!b.caps : cur.caps, capsColor: hex(b.capsColor, cur.capsColor),
+  };
+}
+
+// Uygulamaya göre efekt: odaktaki pencerenin sınıfı bir kurala uyarsa onun efekti, ayrılınca asıl efekt
+const APP = { rule: null };
+const findRule = (win) => win && (persisted.apps ?? []).find((r) => r.cls.toLowerCase() === String(win.class).toLowerCase());
+function onActiveWindow(win) {
+  if (P.paused || !persisted.playing) return; // durdurulmuşken ya da Hive açıkken karışma
+  const rule = findRule(win);
+  if (rule && rule !== APP.rule) {
+    APP.rule = rule;
+    try { play({ ...persisted.playing, fxId: rule.cfg.fxId, params: rule.cfg.params }, 'app', { transient: true }); log('Uygulama efekti:', rule.cls, '→', rule.cfg.fxId); }
+    catch (e) { log('Uygulama efekti oynatılamadı:', e.message); APP.rule = null; }
+  } else if (!rule && APP.rule) {
+    APP.rule = null;
+    try { play(persisted.playing, 'app', { transient: true }); } catch { /* asıl efekt geçersiz */ }
+  }
+}
+const HYPR = hyprMod?.createHypr({ log, onActive: onActiveWindow }) ?? null;
+function syncHypr() { if (!HYPR) return; (persisted.apps?.length ? HYPR.start() : HYPR.stop()); }
+
 // source: 'ui' (arayüz), 'hotkey' (kısayol), 'service' (servisin kendisi: açılış, devam)
-function play(raw, source = 'ui') {
+// transient: uygulama kuralının efekti; kayıtlı (asıl) efekti değiştirmez
+function play(raw, source = 'ui', { transient = false } = {}) {
   P.paused = false; // bir efekte tıklamak duraklatmayı da bitirir
   const cfg = sanitize(raw);
+  const looks = (c) => `${c.fxId}|${c.params.palette ?? ''}|${c.params.color ?? ''}|${c.params.pc1 ?? ''}${c.params.pc2 ?? ''}${c.params.pc3 ?? ''}`;
+  if (S.fx && S.cfg && S.timer && S.kb && looks(S.cfg) !== looks(cfg)) {
+    // görünüş değişti (efekt / palet / renk): eskisi FADE_MS içinde yenisine karışır
+    S.prev = { fx: S.fx, st: S.fxState, p: S.cfg.params, ms: S.ms };
+    S.fadeT0 = performance.now();
+  }
   if (!S.fx || S.fx.id !== cfg.fxId) {
     S.fx = EFFECTS.find((f) => f.id === cfg.fxId);
     S.fxState = {};
     S.fx.init?.(S.fxState);
     if (S.fx.needsKeys) resetPresses();
+    S.ms = { t: S.prev?.ms.t ?? 0, k: 1, dtf: 1 };
+  } else if (S.prev?.fx === S.fx) { // aynı efekt, yeni palet: durum ikisine ayrılır
+    S.prev.st = structuredCloneSafe(S.fxState); S.prev.ms = { ...S.ms };
   }
   S.cfg = cfg;
+  if (transient) { REV.n++; REV.source = 'app'; if (!S.timer) { S.last = performance.now(); S.timer = startTicker(); } connect(); return; }
+  if (APP.rule) APP.rule = null; // elle seçilen efekt uygulama kuralını bastırır (odak değişene kadar)
   persisted.playing = cfg;
   persisted.last = { master: cfg.master, gamma: cfg.gamma, fps: cfg.fps };
   (persisted.fxParams ??= {})[cfg.fxId] = cfg.params; // kısayolla o efekte dönünce aynı ayarlarla gelsin
@@ -311,6 +420,7 @@ function play(raw, source = 'ui') {
 
 async function stop() {
   stopTicker();
+  S.prev = null; AUDIO?.stop(); SCREEN?.stop();
   if (S.cfg) persisted.lastFx = S.cfg.fxId; // kısayolla yeniden başlatınca kaldığı yerden
   S.cfg = null; S.fps = 0;
   persisted.playing = null; persist();
@@ -517,6 +627,10 @@ function status() {
     keys: keysAvailable(), // tuş basışları algılanabiliyor mu (Halkalar, kısayollar için)
     rev: REV.n, revSource: REV.source,
     mood: { ...persisted.mood, cur: M.cur },
+    theme: THEME?.get() ?? null,       // duvar kağıdı paletinin durakları (arayüz önizlemesi için)
+    app: APP.rule?.cls ?? null,        // şu an uygulama kuralı mı oynuyor
+    layer: persisted.layer ?? LAYER_DEF,
+    audio: !!AUDIO?.running, screen: !!SCREEN?.running,
   };
 }
 
@@ -583,6 +697,14 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'GET' && url.pathname === '/api/status') return json(res, 200, status());
       if (req.method === 'GET' && url.pathname === '/api/glow') { if (!GLOW.clients.size) glowNow(); return json(res, 200, JSON.parse(glowJson())); }
       if (req.method === 'GET' && url.pathname === '/api/glow/stream') return glowAdd(req, res);
+      if (req.method === 'GET' && url.pathname === '/api/apps') {
+        if (HYPR && !HYPR.connected) { // pencere listesi için bağlan; odaktaki pencere gelene kadar kısa bekle
+          HYPR.start();
+          for (let i = 0; i < 20 && !HYPR.active(); i++) await new Promise((r) => setTimeout(r, 25));
+        }
+        const clients = HYPR ? await HYPR.clients() : [];
+        return json(res, 200, { available: !!HYPR, rules: persisted.apps ?? [], active: HYPR?.active() ?? null, current: APP.rule?.cls ?? null, clients });
+      }
       if (req.method !== 'POST') return json(res, 405, { error: 'Yöntem desteklenmiyor' });
       if (req.headers.origin && !ORIGINS.has(req.headers.origin)) return json(res, 403, { error: 'Geçersiz kaynak' });
       if (!(req.headers['content-type'] || '').startsWith('application/json')) return json(res, 415, { error: 'JSON bekleniyor' });
@@ -593,6 +715,22 @@ const server = http.createServer(async (req, res) => {
       if (url.pathname === '/api/mood') { await setMoodAuto(body); return json(res, 200, status()); }
       if (url.pathname === '/api/mood/get') return json(res, 200, await moodGet());
       if (url.pathname === '/api/mood/set') return json(res, 200, await moodSet(body));
+      if (url.pathname === '/api/layer') { persisted.layer = sanitizeLayer(body); persist(); return json(res, 200, persisted.layer); }
+      if (url.pathname === '/api/apps/add') {
+        const cls = String(body.cls || '').trim();
+        const src = body.cfg ? sanitize(body.cfg) : persisted.playing;
+        if (!cls || !src) throw new Error('Uygulama ya da efekt yok');
+        persisted.apps = (persisted.apps ?? []).filter((r) => r.cls.toLowerCase() !== cls.toLowerCase());
+        persisted.apps.push({ cls, cfg: { fxId: src.fxId, params: src.params } });
+        persist(); syncHypr(); onActiveWindow(HYPR?.active());
+        return json(res, 200, { rules: persisted.apps });
+      }
+      if (url.pathname === '/api/apps/remove') {
+        const cls = String(body.cls || '').toLowerCase();
+        persisted.apps = (persisted.apps ?? []).filter((r) => r.cls.toLowerCase() !== cls);
+        persist(); if (APP.rule?.cls.toLowerCase() === cls) onActiveWindow(null); syncHypr();
+        return json(res, 200, { rules: persisted.apps });
+      }
       if (url.pathname === '/api/quit') { json(res, 200, { ok: true }); return shutdown(false); }
       return json(res, 404, { error: 'Bulunamadı' });
     } catch (e) {
@@ -627,6 +765,7 @@ server.listen(PORT, '127.0.0.1', () => {
     catch (e) { persisted.playing = null; persist(); log('Kayıtlı efekt yüklenemedi:', e.message); }
   }
   if (persisted.mood.kind !== 'off') { connect(); log('Ortam ışığı otomatiği:', persisted.mood.kind); }
+  THEME?.start(); syncHypr();
 });
 
 // ------------------------------------------------------------ kapanış
@@ -638,6 +777,7 @@ async function shutdown(keepPlaying) {
   const resume = keepPlaying ? persisted.playing : null;
   try { await stop(); } catch { /* elden gelen yapıldı */ }
   persisted.playing = resume; persist();
+  AUDIO?.stop(); SCREEN?.stop(); HYPR?.stop(); THEME?.stop();
   server.close();
   // node-hid açık cihazla process.exit()'te kilitleniyor (systemd 90 sn bekleyip öldürüyordu): önce kapat
   while (M.busy) await new Promise((r) => setTimeout(r, 5));

@@ -100,6 +100,35 @@
           <p class="hint" id="fxHint"></p>
           <div class="params" id="fxParams"></div>
         </div>
+        <div class="group side-card" id="layerCard">
+          <label class="mood-head">
+            <h3>Tuş vurgusu</h3>
+            <input type="checkbox" id="layerOn" aria-label="Tuş vurgusu açık" />
+          </label>
+          <div class="mood-row"><span class="mood-label">Renk</span><span id="layerColor"></span></div>
+          <div class="mood-row">
+            <span class="mood-label">Tuşlar</span>
+            <div class="chips" id="layerPresets">
+              <button class="chip" data-preset="wasd">WASD</button>
+              <button class="chip" data-preset="arrows">Oklar</button>
+              <button class="chip" data-preset="game">Oyun</button>
+              <button class="chip" data-preset="none">Temizle</button>
+              <button class="chip" id="layerPick" aria-pressed="false">Klavyeden seç</button>
+            </div>
+          </div>
+          <div class="mood-row"><span class="mood-label">Caps Lock</span>
+            <label class="check"><input type="checkbox" id="layerCaps" /> <span id="layerCapsColor"></span></label>
+          </div>
+        </div>
+        <div class="group side-card" id="appsCard">
+          <h3>Uygulamaya göre</h3>
+          <p class="hint">Uygulama öne gelince atadığın efekt oynar, ayrılınca eski efekte döner.</p>
+          <div class="row">
+            <select id="appPick" aria-label="Uygulama"></select>
+            <button class="btn" id="appAdd">Şu anki efekti ata</button>
+          </div>
+          <div class="app-list" id="appList"></div>
+        </div>
         <!-- Genel ayarlar arayüzden kaldırıldı; değerleri (parlaklık, kare hızı, gama) kayıtlı hâliyle kullanılıyor -->
         <div class="group" hidden>
           <h3>Genel</h3>
@@ -108,6 +137,7 @@
             <select id="fps"><option value="30">30</option><option value="60" selected>60</option><option value="90">90</option><option value="120">120</option></select>
           </label>
           <label class="field check"><input type="checkbox" id="gamma" checked /><span>Gama düzeltmesi (koyu tonlar daha doğru)</span></label>
+          <label class="field check"><input type="checkbox" id="dither" checked /><span>Yumuşak koyu tonlar</span></label>
         </div>
       </div>
     </section>
