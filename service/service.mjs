@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 // Efekt, protokol ve dizilim kodu web arayüzüyle ortak: tek kaynak web-app/js
-import { EFFECTS, defaultsFor, hexToRgb, brightnessOf, musicStep, setThemePalette } from '../web-app/js/effects.js';
+import { EFFECTS, defaultsFor, hexToRgb, brightnessOf, musicStep, setThemePalette, PALETTE_ALIAS } from '../web-app/js/effects.js';
 import { Real67, VID, PID, USAGE_PAGE, KEY_COUNT, MOOD_COLORS, MOOD_SPEED, decodeParams, keyBrightCap, moodBrightCap, GAMMA } from '../web-app/js/protocol.js';
 import { KEYS, WIDTH_U } from '../web-app/js/layout.js';
 import { glowColor, glowZones, glowCols, glowRow } from './glow.mjs';
@@ -105,8 +105,9 @@ function sanitize(cfg) {
   if (!fx) throw new Error('Bilinmeyen efekt');
   const params = defaultsFor(fx);
   for (const q of fx.params) {
-    const v = cfg.params?.[q.key];
+    let v = cfg.params?.[q.key];
     if (v === undefined) continue;
+    if (q.key === 'palette' && PALETTE_ALIAS[v]) v = PALETTE_ALIAS[v];
     if (q.type === 'range') { if (typeof v === 'number' && v >= q.min && v <= q.max) params[q.key] = v; }
     else if (q.type === 'select') { if (q.options.some((o) => o[0] === v)) params[q.key] = v; }
     else if (q.type === 'color') { if (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)) params[q.key] = v; }

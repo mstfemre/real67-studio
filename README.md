@@ -1,6 +1,6 @@
 # Real67 Studio
 
-An unofficial lighting controller for the MelGeek **Real67** keyboard, for **Windows** and **Linux (Omarchy / Hyprland)**. It runs as a web app in your browser. The keyboard's built-in RGB modes are few and limited, so this project adds **41 live effects**, **47 colour palettes** plus your own, key-reactive lighting, favourites, hotkeys and ambient (mood) light control.
+An unofficial lighting controller for the MelGeek **Real67** keyboard, for **Windows** and **Linux (Omarchy / Hyprland)**. It runs as a web app in your browser. The keyboard's built-in RGB modes are few and limited, so this project adds **46 live effects**, **47 colour palettes** plus your own, key-reactive lighting, favourites, hotkeys and ambient (mood) light control.
 
 A small background service plays the effects. You can close the browser and the lights keep flowing; after a reboot they pick up where they left off.
 
@@ -48,7 +48,7 @@ The Real67's official tool, [MelGeek Hive](https://hive.melgeek.com), offers onl
 
 ## Features
 
-- **41 live effects**, each with its own speed, brightness and style settings, including a plain **solid colour**
+- **46 live effects**, each with its own speed, brightness and style settings, including a plain **solid colour**
 - **Key-reactive effects** (Ripples, Key trail, Typing flow, Fireworks, Laser, Heat map, Constellation, Lightning) that react to whatever you type, in any program; the keyboard stays dark until you press a key
 - **47 colour palettes**, selectable in every effect that uses one, plus a **Custom** palette built from three colours you pick and a **Wallpaper** palette taken from your desktop background (Linux / Omarchy); colours blend in OKLab, so transitions stay bright instead of turning muddy
 - **Music mode** (Linux): any non-reactive effect can follow the music playing on your computer, by brightness, speed or both
@@ -133,11 +133,16 @@ The Real67's official tool, [MelGeek Hive](https://hive.melgeek.com), offers onl
 | Fireflies (*Ateş böcekleri*) | Soft points of light drifting in the dark |
 | Equalizer (*Ekolayzer*) | Bouncing bars; on Linux they follow the music playing (bass on the left, treble on the right) |
 | Snake (*Yılan*) | A glowing snake winding between the keys |
+| Liquid (*Sıvı*) | Colours curling and flowing into each other; the pattern never repeats |
+| Caustics (*Su yansıması*) | Rippling lines of light, like the bottom of a pool |
+| Silk (*İpek*) | Sliding folds of fabric with a soft sheen on the creases |
+| Interference (*Girişim*) | Rings from drifting wave sources passing through each other |
+| Hologram (*Hologram*) | Iridescent foil: colours shift with the angle while a thin band of light passes over |
 | Screen colour (*Ekran rengi*) | Each key takes the colour of the matching area of your screen (Linux / Hyprland, uses `grim`) |
 
 **Bold** effects react to key presses.
 
-**Palettes:** Prism, Borealis, Abyss, Afterglow, Venom, Magma, Cyberpunk, Bloodmoon, Synthwave, Eclipse, Solar Flare, Mojito, Miami Vice, Ultraviolet, Hyperspace, Noir, Glacier, Midas, Sakura, Fire & Ice, Emerald, Nebula, Lagoon, Toxic, Copper, Vaporwave, Mainframe, Candy Pop, Royale, Tropicana, Neon, Deep Space, Sunrise, Peacock, Arctic, Pastel, Rose Gold, Electric, Bubblegum, Citrus, Mint, Sunset Glow, Polar, Blaze, Lavender, Tidal, Soft Spectrum, **Wallpaper** (colours from your desktop background) and **Custom** (three colours of your own).
+**Palettes:** Prism, Borealis, Abyss, Afterglow, Venom, Magma, Cyberpunk, Bloodmoon, Synthwave, Eclipse, Solar Flare, Mojito, Miami Vice, Ultraviolet, Hyperspace, Noir, Glacier, Midas, Sakura, Fire & Ice, Emerald, Nebula, Lagoon, Toxic, Copper, Vaporwave, Mainframe, Candy Pop, Royale, Tropicana, Neon, Deep Space, Sunrise, Peacock, Arctic, Pastel, Rose Gold, Sublime, Tropical, Dusk, Seafoam, Aurora Veil, Orchid, Ember, Lemonade, Opal, Soft Spectrum, **Wallpaper** (colours from your desktop background) and **Custom** (three colours of your own).
 
 ## Installation
 

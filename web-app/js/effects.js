@@ -111,20 +111,24 @@ const PALETTES = {
   pastel: ['#ff8fab', '#ffc46b', '#f6ff7a', '#8dff9a', '#7af0ff', '#8fa8ff', '#c79bff'].map(hexToRgb),
   rosegold: ['#ff5c8a', '#ff9a76', '#ffc9a8', '#ff9a76'].map(hexToRgb),
   ozel: ['#ff0055', '#7a00ff', '#00c8ff'].map(hexToRgb), // Özel: kullanıcının 3 rengi (setCustomPalette)
-  // Parlak ve yumuşak paletler: koyu / gri durak yok, komşu tonlar sırayla, döngü aynı renge döner
-  elektrik: ['#00e5ff', '#2b4bff', '#b400ff', '#ff00c8'].map(hexToRgb),
-  sekerpembe: ['#ff2e93', '#ff7ae0', '#2ec5ff', '#a04dff'].map(hexToRgb),
-  narenciye: ['#fff200', '#7dff00', '#ff7a00', '#ff3d5a'].map(hexToRgb),
-  nane: ['#00a8ff', '#00ffb3', '#d4ff3d', '#00e5ff'].map(hexToRgb),
-  aksamisigi: ['#8a3dff', '#ff1f8f', '#ff4a2a', '#ffb000', '#ff4a2a', '#ff1f8f'].map(hexToRgb),
-  kutup: ['#5ef7ff', '#2f5bff', '#b45cff', '#3dffa0'].map(hexToRgb),
-  alev: ['#ff0040', '#ff3d00', '#ffa800', '#fff23d'].map(hexToRgb),
-  lavanta: ['#b57dff', '#ff6ad5', '#6ab4ff', '#6a2bff'].map(hexToRgb),
-  gelgit: ['#00fff0', '#0094ff', '#2b2bff', '#00ff8c'].map(hexToRgb),
+  // Yumuşak ve canlı paletler: OKLCH'de tek yönlü bir renk yayı (her durak sRGB sınırındaki en yüksek
+  // doygunluğa yakın), yay ileri-geri gider; böylece döngü başa sararken sıçrama olmaz, ara tonlar grileşmez.
+  sublime: ['#fb4b93', '#e020d9', '#8b47f9', '#4274f9', '#8b47f9', '#e020d9'].map(hexToRgb),
+  tropikal: ['#fbee30', '#5bf72b', '#2feac5', '#29cede', '#2feac5', '#5bf72b'].map(hexToRgb),
+  alacakaranlik: ['#963bf9', '#ea20bd', '#fa4558', '#fc9341', '#fa4558', '#ea20bd'].map(hexToRgb),
+  denizkopugu: ['#4cfd86', '#30f0d5', '#27c5e3', '#1c96f9', '#27c5e3', '#30f0d5'].map(hexToRgb),
+  kutupisigi: ['#30f694', '#2ddedf', '#4b7cf9', '#aa4cf9', '#4b7cf9', '#2ddedf'].map(hexToRgb),
+  orkide: ['#9378fa', '#de5bfa', '#fb66b6', '#fb817a', '#fb66b6', '#de5bfa'].map(hexToRgb),
+  kor: ['#f51f31', '#fb6d2c', '#fca859', '#fdd172', '#fca859', '#fb6d2c'].map(hexToRgb),
+  limonata: ['#fb864d', '#fdbd60', '#fbee30', '#a5f32c', '#fbee30', '#fdbd60'].map(hexToRgb),
+  opal: ['#76e5eb', '#88ace6', '#d588e7', '#edab9f', '#f5de86', '#83f59e'].map(hexToRgb), // yanardöner, açık tonlar
   yumusakspektrum: Array.from({ length: 12 }, (_, i) => hsv(i / 12, 0.72, 1)),
   // Duvar kağıdı: servis duvar kağıdından çıkarır (setThemePalette); yüklenene kadar bu duraklar
   tema: ['#ff2bd6', '#7a00ff', '#00c8ff', '#7a00ff'].map(hexToRgb),
 };
+// Kaldırılan paletlerin kimlikleri: kayıtlı ayar / favori en yakın yeni palete çevrilir (oldPalette).
+export const PALETTE_ALIAS = { elektrik: 'sublime', sekerpembe: 'orkide', narenciye: 'limonata', nane: 'denizkopugu',
+  aksamisigi: 'alacakaranlik', kutup: 'kutupisigi', alev: 'kor', lavanta: 'orkide', gelgit: 'denizkopugu' };
 let themeKey = '';
 export function setThemePalette(stops) {
   if (!Array.isArray(stops) || stops.length < 2 || !stops.every((h) => /^#[0-9a-f]{6}$/i.test(h))) return false;
@@ -152,9 +156,9 @@ export const PALETTE_OPTS = [
   ['yesilkod', 'Mainframe'], ['seker', 'Candy Pop'], ['kraliyet', 'Royale'], ['tropik', 'Tropicana'],
   ['neon', 'Neon'], ['derinuzay', 'Deep Space'], ['safak', 'Sunrise'], ['tavuskusu', 'Peacock'],
   ['arktik', 'Arctic'], ['pastel', 'Pastel'], ['rosegold', 'Rose Gold'],
-  ['elektrik', 'Electric'], ['sekerpembe', 'Bubblegum'], ['narenciye', 'Citrus'], ['nane', 'Mint'],
-  ['aksamisigi', 'Sunset Glow'], ['kutup', 'Polar'], ['alev', 'Blaze'], ['lavanta', 'Lavender'],
-  ['gelgit', 'Tidal'], ['yumusakspektrum', 'Soft Spectrum'],
+  ['sublime', 'Sublime'], ['tropikal', 'Tropical'], ['alacakaranlik', 'Dusk'], ['denizkopugu', 'Seafoam'],
+  ['kutupisigi', 'Aurora Veil'], ['orkide', 'Orchid'], ['kor', 'Ember'], ['limonata', 'Lemonade'], ['opal', 'Opal'],
+  ['yumusakspektrum', 'Soft Spectrum'],
   ['tema', 'Wallpaper'], ['ozel', 'Custom'],
 ];
 export function paletteCss(name) {
@@ -168,6 +172,15 @@ export function paletteCss(name) {
 export function pal(name, t) { return palFn(name, t); }
 const palFn = (name, t) => (name === 'gokkusagi' || !PALETTES[name] ? hsv(t, 1, 1) : samplePalette(PALETTES[name], t));
 
+// İki katlı gürültü (Sıvı) ve su ışığı ağı (Su yansıması; bilinen "su kostiği" gölgelendiricisinin klavye ölçeği).
+const fbm2 = (x, y, z) => noise3(x, y, z) * 0.65 + noise3(x * 2.03 + 17, y * 2.03 + 5, z * 1.3) * 0.35;
+function caustic(x, y, T) { // üç yönden gelen, kendi içinde kıvrılan dalgaların toplamı; sıfıra yakın yerler parlar
+  const w = Math.sin(x * 0.7 + T * 0.5) * 0.9 + Math.sin(y * 1.1 - T * 0.4) * 0.7;
+  const s1 = Math.sin(x * 1.3 + y * 0.6 + T * 1.1 + w);
+  const s2 = Math.sin(-x * 0.9 + y * 1.4 + T * 0.8 - w * 0.7);
+  const s3 = Math.sin(x * 0.4 - y * 1.2 - T * 0.9 + w * 0.5);
+  return Math.pow(clamp(1 - Math.abs(s1 + s2 + s3) / 1.6), 2.2);
+}
 const put = (out, i, c, k = 1) => { out[i * 3] = c[0] * k; out[i * 3 + 1] = c[1] * k; out[i * 3 + 2] = c[2] * k; };
 const CX = WIDTH_U / 2, CY = HEIGHT_U / 2;
 // "Canlı" renk: en parlak kanal 1'e çekilir, böylece koyu palet rengi de parlak ışık verir.
@@ -1262,6 +1275,103 @@ export const EFFECTS = [
         const v = dist < p.length ? Math.pow(1 - dist / p.length, 1.4) : 0;
         put(out, k.i, dist < 1 ? [1, 1, 1] : pal(p.palette, (dist / p.length) * 0.8), v);
       });
+    },
+  },
+  {
+    id: 'liquid', name: 'Sıvı', hint: 'Kendi içinde kıvrılıp akan sıvı renkler; desen hiç tekrar etmez.',
+    params: [
+      { key: 'speed', label: 'Hız', type: 'range', min: 0, max: 2, step: 0.01, def: 0.5 },
+      { key: 'zoom', label: 'Doku', type: 'range', min: 0.04, max: 0.3, step: 0.01, def: 0.1 },
+      { key: 'swirl', label: 'Kıvrım', type: 'range', min: 0, max: 2, step: 0.05, def: 0.8 },
+      { key: 'palette', label: 'Palet', type: 'select', options: PALETTE_OPTS, def: 'sublime' },
+    ],
+    frame({ t, p, out }) { // alan bükme (domain warping): gürültü, gürültüyle kaydırılmış gürültüden okunur
+      const z = t * p.speed * 0.25, w = p.swirl;
+      for (const k of KEYS) {
+        const x = k.cx * p.zoom, y = k.cy * p.zoom * 1.4;
+        const qx = noise3(x, y, z), qy = noise3(x + 5.2, y + 1.3, z);
+        const rx = noise3(x + w * qx + 1.7, y + w * qy + 9.2, z * 1.3), ry = noise3(x + w * qx + 8.3, y + w * qy + 2.8, z * 1.3);
+        const v = fbm2(x + w * rx, y + w * ry, z * 0.7);
+        put(out, k.i, pal(p.palette, (v - 0.5) * 2.2 + (qx - 0.5) * 0.6 + t * p.speed * 0.02), 0.78 + 0.22 * clamp((rx - 0.3) * 2.5));
+      }
+    },
+  },
+  {
+    id: 'caustics', name: 'Su yansıması', hint: 'Havuz dibindeki gibi kıvrılan ışık ağları.',
+    params: [
+      { key: 'speed', label: 'Hız', type: 'range', min: 0, max: 2, step: 0.01, def: 0.6 },
+      { key: 'zoom', label: 'Doku', type: 'range', min: 0.2, max: 1.2, step: 0.01, def: 0.5 },
+      { key: 'shine', label: 'Işıltı', type: 'range', min: 0, max: 1, step: 0.01, def: 0.5 },
+      { key: 'palette', label: 'Palet', type: 'select', options: PALETTE_OPTS, def: 'denizkopugu' },
+    ],
+    frame({ t, p, out }) {
+      const T = t * p.speed, z = p.zoom;
+      for (const k of KEYS) {
+        const L = caustic(k.cx * z, k.cy * z * 1.3, T);
+        const c = pal(p.palette, (k.cx / WIDTH_U) * 0.35 + k.cy * 0.04 + T * 0.05);
+        const h = L * p.shine * 0.75;
+        put(out, k.i, [mix(c[0], 1, h), mix(c[1], 1, h), mix(c[2], 1, h)], 0.68 + 0.32 * L);
+      }
+    },
+  },
+  {
+    id: 'silk', name: 'İpek', hint: 'Üst üste kayan ipek kumaş; kıvrımlarda yumuşak bir parıltı.',
+    params: [
+      { key: 'speed', label: 'Hız', type: 'range', min: 0, max: 2, step: 0.01, def: 0.5 },
+      { key: 'width', label: 'Kıvrım genişliği', type: 'range', min: 0.4, max: 2, step: 0.01, def: 1 },
+      { key: 'sheen', label: 'Parıltı', type: 'range', min: 0, max: 1, step: 0.01, def: 0.45 },
+      { key: 'palette', label: 'Palet', type: 'select', options: PALETTE_OPTS, def: 'orkide' },
+    ],
+    frame({ t, p, out }) {
+      const T = t * p.speed;
+      for (const k of KEYS) {
+        const x = (k.cx / WIDTH_U) * 6 / p.width, y = (k.cy / HEIGHT_U) * 2;
+        const a = Math.sin(x * 0.9 + y * 0.8 + T * 0.9 + Math.sin(y * 1.6 + T * 0.4) * 1.2);
+        const b = Math.sin(x * 0.55 - y * 1.3 - T * 0.7 + Math.sin(x * 0.8 - T * 0.3));
+        const v = (a + b) * 0.25 + 0.5;
+        const fold = Math.pow(0.5 + 0.5 * Math.cos((a - b) * 2.2), 4) * p.sheen * 0.55; // kıvrım parıltısı
+        const c = pal(p.palette, v * 0.8 + T * 0.03);
+        put(out, k.i, [mix(c[0], 1, fold), mix(c[1], 1, fold), mix(c[2], 1, fold)], 0.7 + 0.3 * v);
+      }
+    },
+  },
+  {
+    id: 'interference', name: 'Girişim', hint: 'Gezinen dalga kaynaklarının halkaları birbirinin içinden geçer.',
+    params: [
+      { key: 'speed', label: 'Hız', type: 'range', min: 0, max: 2, step: 0.01, def: 0.5 },
+      { key: 'sources', label: 'Kaynak sayısı', type: 'range', min: 2, max: 4, step: 1, def: 2 },
+      { key: 'wave', label: 'Dalga boyu', type: 'range', min: 3, max: 12, step: 0.1, def: 7 },
+      { key: 'palette', label: 'Palet', type: 'select', options: PALETTE_OPTS, def: 'kutupisigi' },
+    ],
+    frame({ t, p, out }) {
+      const T = t * p.speed, n = Math.round(p.sources), kw = (2 * Math.PI) / p.wave;
+      const src = [];
+      for (let j = 0; j < n; j++) src.push([CX + Math.sin(T * 0.31 * (j + 1) + j * 2.1) * WIDTH_U * 0.45, CY + Math.cos(T * 0.43 * (j + 1.3) + j) * HEIGHT_U * 0.7]);
+      for (const k of KEYS) {
+        let v = 0;
+        for (const [x, y] of src) v += Math.cos(Math.hypot(k.cx - x, (k.cy - y) * 1.2) * kw - T * 2.5);
+        v /= n; // -1..1
+        put(out, k.i, pal(p.palette, v * 0.3 + T * 0.04), 0.55 + 0.45 * (v * 0.5 + 0.5));
+      }
+    },
+  },
+  {
+    id: 'holo', name: 'Hologram', hint: 'Yanardöner folyo: renkler açıyla kayar, üstünden ince bir ışık şeridi geçer.',
+    params: [
+      { key: 'speed', label: 'Hız', type: 'range', min: 0, max: 2, step: 0.01, def: 0.4 },
+      { key: 'angle', label: 'Yön (°)', type: 'range', min: 0, max: 360, step: 1, def: 35 },
+      { key: 'sheen', label: 'Işık şeridi', type: 'range', min: 0, max: 1, step: 0.01, def: 0.5 },
+      { key: 'palette', label: 'Palet', type: 'select', options: PALETTE_OPTS, def: 'opal' },
+    ],
+    frame({ t, p, out }) {
+      const T = t * p.speed, a = (p.angle * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a);
+      const pos = fract(T * 0.18) * 1.8 - 0.4; // şeridin yeri (-0,4…1,4: klavyenin dışından girip çıkar)
+      for (const k of KEYS) {
+        const u = (k.cx * ca + k.cy * sa * 2.2) / WIDTH_U;
+        const c = pal(p.palette, u * 0.9 + 0.12 * Math.sin(k.cy * 1.1 + k.cx * 0.35 + T * 1.3) - T * 0.12);
+        const d = u - pos, h = Math.exp(-(d * d) / 0.006) * p.sheen * 0.75;
+        put(out, k.i, [mix(c[0], 1, h), mix(c[1], 1, h), mix(c[2], 1, h)]);
+      }
     },
   },
   {

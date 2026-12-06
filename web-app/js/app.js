@@ -3,7 +3,7 @@ import {
   keySpeedRange, MOOD_SPEED, keyBrightCap, moodBrightCap, decodeParams, GAMMA,
 } from './protocol.js';
 import { KEYS, KEY_BY_CODE, WIDTH_U, HEIGHT_U } from './layout.js';
-import { EFFECTS, defaultsFor, hsv, pal, PALETTE_OPTS, hexToRgb, paletteCss, brightnessOf, setCustomPalette, setThemePalette } from './effects.js';
+import { EFFECTS, defaultsFor, hsv, pal, PALETTE_OPTS, hexToRgb, paletteCss, brightnessOf, setCustomPalette, setThemePalette, PALETTE_ALIAS } from './effects.js';
 import { Engine } from './engine.js';
 import { colorControl, enhanceColorInput, closeColorPicker } from './colorpicker.js';
 
@@ -49,8 +49,9 @@ const merged = new Set();
 function cleanParams(fx, saved = {}) {
   const out = defaultsFor(fx);
   for (const q of fx.params) {
-    const v = saved[q.key];
+    let v = saved[q.key];
     if (v === undefined) continue;
+    if (q.key === 'palette' && PALETTE_ALIAS[v]) v = PALETTE_ALIAS[v];
     if (q.type === 'range' && (typeof v !== 'number' || v < q.min || v > q.max)) continue;
     if (q.type === 'select' && !q.options.some((o) => o[0] === v)) continue;
     out[q.key] = v;
